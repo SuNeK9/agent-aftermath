@@ -1,1 +1,55 @@
 # agent-aftermath
+
+`git status` for your Mac after an AI coding agent: see what it left behind outside the project, and undo it.
+
+```console
+$ aftermath run -- claude
+autostart
+  +  ~/Library/LaunchAgents/com.example.sync.plist
+files
+  ~  ~/.zshrc
+npm
+  +  eslint 9.1.0
+```
+
+It watches shell and tool settings, LaunchAgents and cron, packages from Homebrew, npm, uv and pipx,
+and processes that the agent started or that listen on a port.
+
+## Install
+
+Needs macOS and [uv](https://docs.astral.sh/uv/). From this folder:
+
+```bash
+uv tool install .
+```
+
+## Let agents check themselves
+
+**Claude Code** does it automatically after `aftermath install-hooks`. When a task is done, the agent is
+asked once to clean up or explain what it left. `aftermath remove-hooks` turns this off.
+
+**Any other agent**: start it with `aftermath run -- <agent>` and add this to its `AGENTS.md`:
+
+```markdown
+Before you say you are done, run `aftermath check`.
+Exit code 1 means you left something behind: clean it up or explain why it stays.
+```
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `aftermath run -- <agent>` | Run an agent and show what it left behind |
+| `aftermath snap` | Remember the current state, if you start the agent yourself |
+| `aftermath check` | Exit with 0 if clean, 1 if not |
+| `aftermath diff --patch` | Show the changes, with the changed lines |
+| `aftermath undo` | Restore files, asking about each one |
+| `aftermath list` | List saved sessions |
+
+## Good to know
+
+- `undo` restores only files. For packages and processes it prints the command to run.
+- Files that look secret are never stored, so they cannot be restored.
+- Changes made by you or other programs at the same time also show up.
+- It reports changes; it does not prevent them.
+- Everything stays on your computer, in `~/.local/state/aftermath`.

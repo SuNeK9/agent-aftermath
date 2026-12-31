@@ -1,35 +1,53 @@
 """Recognise secrets, so that they are never stored or printed."""
 
 import re
+from fnmatch import fnmatch
 from pathlib import Path
 
-_SECRET_FILE = re.compile(
-    r"(^\.(npmrc|pypirc|netrc)$|^id_|\.(pem|key|p12)$|credential|secret|token|^hosts\.yml$|^\.?env$)",
-    re.IGNORECASE,
+SECRET_FILES = (
+    ".env",
+    ".netrc",
+    ".npmrc",
+    ".pypirc",
+    "env",
+    "hosts.yml",  # GitHub CLI login
+    "id_*",  # SSH keys
+    "*.key",
+    "*.p12",
+    "*.pem",
+    "*credential*",
+    "*secret*",
+    "*token*",
 )
 
-# A name such as API_KEY or --password, followed by its value.
-_ASSIGNMENT = re.compile(
-    r"""(?P<name>[\w-]*(?:api_?key|access_?key|private_?key|secret|token|passw(?:or)?d)[\w-]*["']?
-        (?:\s*[=:]\s*|\s+))
-        (?P<value>"[^"]*"|'[^']*'|[^\s"']+)""",
-    re.IGNORECASE | re.VERBOSE,
+SECRET_VALUES = (
+    r"\b[sr]k[-_][\w-]{16,}",  # OpenAI, Anthropic, Stripe
+    r"\bgh[a-z]_\w{20,}",  # GitHub
+    r"\bgithub_pat_\w{20,}",  # GitHub, fine-grained
+    r"\bnpm_\w{20,}",  # npm
+    r"\bxox[a-z]-[\w-]{10,}",  # Slack
+    r"\bAKIA[A-Z0-9]{16}\b",  # AWS
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
+    r"(?<=[Bb]earer )\S+",  # Authorization: Bearer <value>
+    r"(?<=://)[^/\s:@]*:[^/\s@]+(?=@)",  # https://<user:password>@host
 )
-# Values that are recognisable on their own: provider tokens, bearer headers and URL passwords.
-_VALUE = re.compile(
-    r"\b(?:sk|pk|rk)[-_][\w-]{16,}|\bgh[pousr]_\w{20,}|\bgithub_pat_\w{20,}|\bxox[abpr]-[\w-]{10,}"
-    r"|\bAKIA[A-Z0-9]{16}\b|\bnpm_\w{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----"
-    r"|(?<=bearer )\S+|(?<=://)[^/\s:@]*:[^/\s@]+(?=@)",
-    re.IGNORECASE,
-)
+
+SECRET_NAME = r"[\w-]*(?:api_?key|access_?key|private_?key|secret|token|password|passwd)[\w-]*"
+SEPARATOR = r"[\"']?(?:\s*[=:]\s*|\s+)"
+VALUE = r"\"[^\"]*\"|'[^']*'|[^\s\"']+"
+
+_secret_value = re.compile("|".join(SECRET_VALUES))
+# API_KEY=value, "token": "value" or --password value
+_named_secret = re.compile(f"({SECRET_NAME}{SEPARATOR})(?:{VALUE})", re.IGNORECASE)
 
 
 def is_secret_file(path: Path, content: bytes) -> bool:
-    """Tell whether a file looks like it holds a secret, by its name or its content."""
+    if any(fnmatch(path.name.lower(), pattern) for pattern in SECRET_FILES):
+        return True
     text = content.decode("utf-8", errors="replace")
-    return bool(_SECRET_FILE.search(path.name) or _ASSIGNMENT.search(text) or _VALUE.search(text))
+    return bool(_secret_value.search(text) or _named_secret.search(text))
 
 
 def redact(text: str) -> str:
-    """Replace secret values in a command line with `***`."""
-    return _VALUE.sub("***", _ASSIGNMENT.sub(r"\g<name>***", text))
+    """Replace secret values with `***` and keep the rest of the text."""
+    return _secret_value.sub("***", _named_secret.sub(r"\1***", text))

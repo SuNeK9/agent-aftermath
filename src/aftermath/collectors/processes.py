@@ -1,0 +1,53 @@
+"""Track processes that the agent started or that listen on a port."""
+
+import getpass
+import shlex
+
+import psutil
+
+from aftermath.models import Item
+from aftermath.secrets import redact
+
+# Commands started by the agent inherit this variable, which proves where they came from.
+SESSION_VARIABLE = "AFTERMATH_SESSION"
+
+
+def collect(session_id: str | None = None) -> dict[str, Item]:
+    """Describe the user's processes that belong to the session or listen on a TCP port."""
+    this_process = psutil.Process()
+    own_family = {this_process.pid, *(parent.pid for parent in this_process.parents())}
+    user = getpass.getuser()
+    items = {}
+    for process in psutil.process_iter(["username"]):
+        if process.info["username"] != user or process.pid in own_family:
+            continue
+        try:
+            item = _describe(process, session_id)
+            if item:
+                # The start time tells apart two processes that got the same id.
+                items[f"{process.pid}@{int(process.create_time())}"] = item
+        except (psutil.Error, OSError):
+            continue  # The process has ended, or macOS protects it.
+    return items
+
+
+def _describe(process: psutil.Process, session_id: str | None) -> Item | None:
+    from_agent = session_id is not None and _session_of(process) == session_id
+    connections = process.net_connections("tcp")
+    ports = sorted({c.laddr.port for c in connections if c.status == psutil.CONN_LISTEN})
+    if not from_agent and not ports:
+        return None
+    return {
+        "pid": process.pid,
+        "command": redact(shlex.join(process.cmdline())) or process.name(),
+        "ports": ports,
+        "started_at": process.create_time(),
+        "from_agent": from_agent,
+    }
+
+
+def _session_of(process: psutil.Process) -> str | None:
+    try:
+        return process.environ().get(SESSION_VARIABLE)
+    except (psutil.Error, OSError):
+        return None  # macOS hides the environment of its own programs.

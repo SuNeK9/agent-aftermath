@@ -17,7 +17,13 @@ build-backend = "hatchling.build"
 packages = ["src/aftermath"]
 
 [dependency-groups]
-dev = ["mypy", "pytest", "ruff", "types-psutil"]
+dev = [
+    "mypy",
+    "pytest",
+    "pytest-xdist>=3.9.0",
+    "ruff",
+    "types-psutil",
+]
 
 [tool.ruff]
 line-length = 100

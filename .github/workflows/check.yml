@@ -13,3 +13,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: make -j3 check
+      - name: Try a real container
+        if: runner.os == 'Linux'
+        run: |
+          uv run aftermath run -- docker run --detach --name left-behind --volume left-data:/data busybox sleep 600
+          uv run aftermath check > report.txt || test $? -eq 1
+          cat report.txt
+          grep "docker: added left-behind" report.txt
+          grep "docker volumes: added left-data" report.txt

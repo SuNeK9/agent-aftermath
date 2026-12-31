@@ -15,6 +15,9 @@ FAKE_TOOLS = {
     "uv": 'cat "$HOME/fake/uv" 2>/dev/null; exit 0',
     "pipx": 'cat "$HOME/fake/pipx" 2>/dev/null; exit 0',
     "cargo": 'test "$*" = "install --list" || exit 1; cat "$HOME/fake/cargo" 2>/dev/null; exit 0',
+    "docker": """
+[ -f "$HOME/fake/docker-error" ] && { cat "$HOME/fake/docker-error" >&2; exit 1; }
+cat "$HOME/fake/docker-$1" 2>/dev/null; exit 0""",
     "crontab": 'cat "$HOME/fake/crontab" 2>/dev/null || { echo "no crontab for you" >&2; exit 1; }',
 }
 

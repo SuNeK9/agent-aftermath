@@ -8,7 +8,6 @@ import hashlib
 from aftermath import shell
 from aftermath.collectors import files
 from aftermath.models import CollectorError, Item
-from aftermath.secrets import redact
 from aftermath.storage import Store
 
 
@@ -19,5 +18,5 @@ def collect(store: Store) -> dict[str, Item]:
         # Cron jobs may contain secrets, so only a hash is kept.
         items["crontab"] = {"sha256": hashlib.sha256(result.stdout.encode()).hexdigest()}
     elif "no crontab" not in result.stderr:
-        raise CollectorError(f"crontab failed: {redact(result.stderr.strip())[:200]}")
+        raise CollectorError(f"crontab failed: {shell.error_text(result)}")
     return items

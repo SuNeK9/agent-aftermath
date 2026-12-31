@@ -68,6 +68,10 @@ def command_for(change: Change) -> str | None:
         return "crontab -e"
     if change.source == "worktrees" and change.kind == "added":
         return f"git worktree remove {shlex.quote(change.name)}"
+    if change.source == "docker" and change.kind == "added":
+        return f"docker stop {change.name} && docker rm {change.name}"
+    if change.source == "docker volumes" and change.kind == "added":
+        return f"docker volume rm {change.name}  # deletes the data in it"
     manager = MANAGERS.get(change.source)
     return f"{manager.uninstall} {change.name}" if manager and change.kind == "added" else None
 

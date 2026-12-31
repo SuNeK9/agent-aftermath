@@ -9,13 +9,15 @@ from typing import Any, Literal
 #   crontab           sha256
 #   processes         pid, command, ports, started_at, from_agent
 #   packages          version
+#   docker            id, image, state, ports
+#   docker volumes    driver
 #   worktrees         branch, uncommitted
 Item = dict[str, Any]
 Kind = Literal["added", "changed", "removed"]
 
 
 class ProgramNotFoundError(Exception):
-    """A package manager is not installed, or not on the PATH."""
+    """A program is not installed, not on the PATH, or its service is not running."""
 
 
 class CollectorError(Exception):

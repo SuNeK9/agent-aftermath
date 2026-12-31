@@ -57,7 +57,7 @@ def on_stop(session: Session, store: Store, *, already_asked: bool) -> str | Non
     if before is None or (progress and len(actions) == progress["actions"]):
         return None  # Nothing was done since the last check, so there is nothing to look for.
 
-    after = take_snapshot(store, session.id)
+    after = take_snapshot(store, session.id, before)
     session.save_snapshot("after", after)
     reported = set(progress["reported"]) if progress else set()
     changes = [c for c in leftovers(store, session, before, after).own if c.key not in reported]

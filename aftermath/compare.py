@@ -60,6 +60,10 @@ def _started_after(process: Item | None, moment: float) -> bool:
 def _evidence(source: str, name: str, actions: Sequence[str]) -> str | None:
     if source == "processes":
         return None  # A process proves its origin with the session variable instead.
+    if source == "worktrees":
+        # Commands usually name a worktree by a relative path, such as ../fix.
+        name = Path(name).name
+        actions = [action for action in actions if "worktree" in action]
     # "~/.zshrc" may also be written as "$HOME/.zshrc" or "/Users/me/.zshrc".
     pattern = re.compile(rf"(?<![\w@.-]){re.escape(name.removeprefix('~/'))}(?![\w-])")
     home = str(Path.home())

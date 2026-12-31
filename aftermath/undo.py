@@ -1,9 +1,10 @@
 """Put files back the way they were before the session.
 
-Only files are undone here. Packages and processes get a ready-made command instead,
+Only files are undone here. The rest gets a ready-made command instead,
 because removing them cannot be reversed.
 """
 
+import shlex
 import shutil
 import time
 from pathlib import Path
@@ -65,6 +66,8 @@ def command_for(change: Change) -> str | None:
         return f"kill {change.after['pid']}"
     if change.name == "crontab":
         return "crontab -e"
+    if change.source == "worktrees" and change.kind == "added":
+        return f"git worktree remove {shlex.quote(change.name)}"
     manager = MANAGERS.get(change.source)
     return f"{manager.uninstall} {change.name}" if manager and change.kind == "added" else None
 

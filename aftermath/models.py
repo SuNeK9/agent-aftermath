@@ -9,6 +9,7 @@ from typing import Any, Literal
 #   crontab           sha256
 #   processes         pid, command, ports, started_at, from_agent
 #   packages          version
+#   worktrees         branch, uncommitted
 Item = dict[str, Any]
 Kind = Literal["added", "changed", "removed"]
 
@@ -28,6 +29,8 @@ class Snapshot:
     sources: dict[str, dict[str, Item]] = field(default_factory=dict)
     # Sources that could not be read, with the reason.
     unavailable: dict[str, str] = field(default_factory=dict)
+    # The git folder of the project, if it has one.
+    repository: str | None = None
 
 
 @dataclass(frozen=True)

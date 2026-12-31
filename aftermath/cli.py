@@ -55,7 +55,7 @@ def run(context: typer.Context) -> None:
     exit_code = _run_agent(context.args, session.id)
 
     time.sleep(0.5)  # Give the agent's own helpers a moment to exit.
-    after = take_snapshot(store, session.id)
+    after = take_snapshot(store, session.id, before)
     session.save_snapshot("after", after)
     console.rule(f"aftermath {session.id}")
     report.show(console, compare(before, after), unreadable_sources(before, after))
@@ -71,7 +71,7 @@ def diff(
     """Show what changed during a session."""
     store = Store()
     session, before = _open(store, session_id)
-    after = _saved_end_of(session) or take_snapshot(store, session.id)
+    after = _saved_end_of(session) or take_snapshot(store, session.id, before)
     changes = compare(before, after, session.actions())
     unreadable = unreadable_sources(before, after)
     if as_json:
@@ -89,7 +89,7 @@ def check(session_id: SessionId = None) -> None:
     """Let an agent verify its cleanup. Exit code: 0 clean, 1 leftovers, 2 could not check."""
     store = Store()
     session, before = _open(store, session_id)
-    now = take_snapshot(store, session.id)
+    now = take_snapshot(store, session.id, before)
     changes, possibly_others = leftovers(store, session, before, now)
     unreadable = unreadable_sources(before, now)
     typer.echo(report.for_agent(changes, unreadable, possibly_others))
@@ -117,7 +117,8 @@ def undo_changes(
         if yes:
             raise typer.BadParameter("this session has not ended, so --yes may undo your own edits")
         console.print("This session has not ended, so your own later edits are listed too.")
-    for change in compare(before, end or take_snapshot(store, session.id), session.actions()):
+    after = end or take_snapshot(store, session.id, before)
+    for change in compare(before, after, session.actions()):
         if undo.is_file(change):
             _undo_file(change, store, session, dry_run=dry_run, ask=not yes)
         elif command := undo.command_for(change):

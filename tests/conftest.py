@@ -33,6 +33,7 @@ def home(tmp_path: Path, tools: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     home = tmp_path / "home"
     (home / "fake").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.chdir(home)  # Otherwise the worktrees of this repository would be listed.
     monkeypatch.setattr("aftermath.shell._USUAL_FOLDERS", ())
     monkeypatch.setenv("PATH", f"{tools}:/usr/bin:/bin")
     monkeypatch.delenv("AFTERMATH_STORE", raising=False)

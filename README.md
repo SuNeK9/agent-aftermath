@@ -13,7 +13,8 @@ npm
 ```
 
 It watches shell and tool settings, LaunchAgents, systemd user units and cron, packages from Homebrew,
-npm, uv and pipx, and processes that the agent started or that listen on a port.
+npm, uv and pipx, git worktrees of the project, and processes that the agent started or that listen
+on a port.
 
 ## Install
 
@@ -48,7 +49,7 @@ Exit code 1 means you left something behind: clean it up or explain why it stays
 
 ## Good to know
 
-- `undo` restores only files, and never those behind a linked folder. For packages and processes it prints the command to run.
+- `undo` restores only files, and never those behind a linked folder. For the rest it prints the command to run.
 - Files that look secret are never stored, so they cannot be restored.
 - Changes made by you or other programs at the same time also show up.
 - It reports changes; it does not prevent them.

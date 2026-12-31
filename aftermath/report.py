@@ -75,6 +75,10 @@ def _title(change: Change) -> Text:
     if "version" in {**old, **new}:
         versions = " -> ".join(item["version"] for item in (old, new) if item)
         return Text(f"{change.name} {versions}")
+    if change.source == "worktrees":
+        item = new or old
+        warning = ", has uncommitted changes" if item["uncommitted"] else ""
+        return Text(f"{change.name} [{item['branch'] or 'no branch'}]{warning}")
     return Text(change.name)
 
 

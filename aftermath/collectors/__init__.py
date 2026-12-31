@@ -4,20 +4,24 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
-from aftermath.collectors import autostart, files, packages, processes
+from aftermath.collectors import autostart, files, packages, processes, worktrees
 from aftermath.models import CollectorError, Item, ProgramNotFoundError, Snapshot
 from aftermath.storage import Store
 
 
-def take_snapshot(store: Store, session_id: str) -> Snapshot:
-    """Read all sources at the same time; one that fails does not stop the others."""
+def take_snapshot(store: Store, session_id: str, before: Snapshot | None = None) -> Snapshot:
+    """Read all sources at the same time; one that fails does not stop the others.
+
+    Pass the first snapshot of the session to look at the same repository again.
+    """
+    snapshot = Snapshot(created_at=time.time())
     sources: dict[str, Callable[[], dict[str, Item]]] = {
         "files": lambda: files.collect(store),
         "autostart": lambda: autostart.collect(store),
         "processes": lambda: processes.collect(session_id),
+        "worktrees": lambda: _collect_worktrees(snapshot, before),
         **{name: manager.collect for name, manager in packages.MANAGERS.items()},
     }
-    snapshot = Snapshot(created_at=time.time())
     with ThreadPoolExecutor() as pool:
         running = {name: pool.submit(collect) for name, collect in sources.items()}
     for name, result in running.items():
@@ -28,3 +32,12 @@ def take_snapshot(store: Store, session_id: str) -> Snapshot:
         except (CollectorError, OSError) as error:
             snapshot.unavailable[name] = str(error)
     return snapshot
+
+
+def _collect_worktrees(snapshot: Snapshot, before: Snapshot | None) -> dict[str, Item]:
+    snapshot.repository = before.repository if before else worktrees.find_repository()
+    if snapshot.repository is None:
+        return {}
+    return worktrees.collect(
+        snapshot.repository, known=before.sources.get("worktrees", {}) if before else {}
+    )

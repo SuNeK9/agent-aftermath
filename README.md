@@ -53,3 +53,7 @@ Exit code 1 means you left something behind: clean it up or explain why it stays
 - Changes made by you or other programs at the same time also show up.
 - It reports changes; it does not prevent them.
 - Everything stays on your computer, in `~/.local/state/aftermath`.
+
+## License
+
+[MIT](LICENSE)

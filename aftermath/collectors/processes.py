@@ -7,13 +7,10 @@ import psutil
 
 from aftermath.models import Item
 from aftermath.secrets import redact
-
-# Commands started by the agent inherit this variable, which proves where they came from.
-SESSION_VARIABLE = "AFTERMATH_SESSION"
+from aftermath.storage import SESSION_VARIABLE
 
 
-def collect(session_id: str | None = None) -> dict[str, Item]:
-    """Describe the user's processes that belong to the session or listen on a TCP port."""
+def collect(session_id: str) -> dict[str, Item]:
     this_process = psutil.Process()
     own_family = {this_process.pid, *(parent.pid for parent in this_process.parents())}
     helpers = _agent_helpers(this_process, session_id)
@@ -24,6 +21,7 @@ def collect(session_id: str | None = None) -> dict[str, Item]:
             continue
         try:
             item = _describe(process, session_id)
+            # A helper with an open port may be a server that the agent forgot to stop.
             if item and (item["ports"] or process.pid not in helpers):
                 # The start time tells apart two processes that got the same id.
                 items[f"{process.pid}@{int(process.create_time())}"] = item
@@ -32,18 +30,19 @@ def collect(session_id: str | None = None) -> dict[str, Item]:
     return items
 
 
-def _agent_helpers(this_process: psutil.Process, session_id: str | None) -> set[int]:
+def _agent_helpers(this_process: psutil.Process, session_id: str) -> set[int]:
     """Return processes that belong to a still running agent, such as its MCP servers.
 
     They end together with the agent, so they are not leftovers yet.
     """
-    if session_id is None:
+    marked = [parent for parent in this_process.parents() if _session_of(parent) == session_id]
+    if not marked:
         return set()
-    marked = [p for p in this_process.parents() if _session_of(p) == session_id]
-    return {child.pid for child in marked[-1].children(recursive=True)} if marked else set()
+    agent = marked[-1]  # parents() goes from the nearest to the furthest.
+    return {child.pid for child in agent.children(recursive=True)}
 
 
-def _describe(process: psutil.Process, session_id: str | None) -> Item | None:
+def _describe(process: psutil.Process, session_id: str) -> Item | None:
     owner = _session_of(process)
     if owner not in (None, session_id):
         return None  # Another agent, working at the same time, answers for this process.

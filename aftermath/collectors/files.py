@@ -36,7 +36,6 @@ _MAX_BACKUP_BYTES = 1_000_000
 
 
 def collect(store: Store, watched: tuple[str, ...] = WATCHED) -> dict[str, Item]:
-    """Describe every watched file and back up the ones that are safe to store."""
     items = {}
     for path in _paths(watched):
         item = describe(path, store)
@@ -46,18 +45,14 @@ def collect(store: Store, watched: tuple[str, ...] = WATCHED) -> dict[str, Item]
 
 
 def describe(path: Path, store: Store | None = None) -> Item | None:
-    """Describe one file, or return None if there is no file at this path.
-
-    The content is backed up only when a store is given. Files that look secret or are
-    too large get a hash but no backup.
-    """
+    """Describe one file, and back it up if a store is given and the content is safe to keep."""
     link = str(path.readlink()) if path.is_symlink() else None
     try:
         info = path.stat()
         if not stat.S_ISREG(info.st_mode):
             return {"link": link} if link else None
-        digest = _hash(path)
         content = path.read_bytes() if info.st_size <= _MAX_BACKUP_BYTES else None
+        digest = _hash_large_file(path) if content is None else hashlib.sha256(content).hexdigest()
     except FileNotFoundError:
         # A link whose target is missing still exists; a missing file does not.
         return {"link": link} if link else None
@@ -65,19 +60,19 @@ def describe(path: Path, store: Store | None = None) -> Item | None:
         return {"link": link, "unreadable": error.strerror}
 
     secret = content is not None and is_secret_file(path, content)
-    has_backup = content is not None and not secret
-    if store and content is not None and has_backup:
-        digest = store.add_backup(content)
+    safe_content = None if secret else content
+    if store and safe_content is not None:
+        store.add_backup(safe_content)
     return {
         "link": link,
         "sha256": digest,
         "mode": stat.S_IMODE(info.st_mode),
         "secret": secret,
-        "backup": has_backup,
+        "backup": safe_content is not None,
     }
 
 
-def _hash(path: Path) -> str:
+def _hash_large_file(path: Path) -> str:
     with path.open("rb") as file:
         return hashlib.file_digest(file, "sha256").hexdigest()
 

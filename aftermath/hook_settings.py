@@ -13,7 +13,6 @@ _MODULE = "aftermath.hooks"
 
 
 def install(settings_file: Path) -> None:
-    """Add our hooks and keep everything else in the file."""
     settings = _without_our_hooks(_read(settings_file))
     # The full path to Python makes the hooks work whatever PATH Claude Code has.
     command = f"{shlex.quote(sys.executable)} -m {_MODULE}"
@@ -27,7 +26,6 @@ def install(settings_file: Path) -> None:
 
 
 def remove(settings_file: Path) -> None:
-    """Remove only our hooks."""
     if settings_file.exists():
         _write(settings_file, _without_our_hooks(_read(settings_file)))
 

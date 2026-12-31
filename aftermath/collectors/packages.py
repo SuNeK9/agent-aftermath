@@ -15,7 +15,10 @@ def _parse_lines(output: str) -> dict[str, str]:
 
 
 def _parse_npm(output: str) -> dict[str, str]:
-    dependencies = json.loads(output).get("dependencies", {})
+    data = json.loads(output)
+    if "error" in data and "dependencies" not in data:
+        raise ValueError("npm reported an error instead of packages")
+    dependencies = data.get("dependencies", {})
     return {name: details.get("version", "") for name, details in dependencies.items()}
 
 
@@ -26,19 +29,17 @@ def _parse_uv(output: str) -> dict[str, str]:
 
 @dataclass(frozen=True)
 class PackageManager:
-    """How to list and remove the packages of one package manager."""
-
     list_command: tuple[str, ...]
     parse: Callable[[str], dict[str, str]]
     uninstall: str
+    # npm exits with an error for harmless warnings, but still prints a valid list.
+    fails_on_warnings: bool = False
 
     def collect(self) -> dict[str, Item]:
-        """Return the installed packages; none if the package manager is missing."""
         result = shell.run(*self.list_command)
         if result is None:
             return {}
-        # npm also exits with an error for harmless dependency warnings, but still prints JSON.
-        if result.returncode and self.parse is not _parse_npm:
+        if result.returncode and not self.fails_on_warnings:
             raise CollectorError(f"{self.list_command[0]} failed: {result.stderr.strip()[:200]}")
         try:
             versions = self.parse(result.stdout)
@@ -55,7 +56,10 @@ MANAGERS = {
         ("brew", "list", "--versions", "--cask"), _parse_lines, "brew uninstall --cask"
     ),
     "npm": PackageManager(
-        ("npm", "ls", "-g", "--json", "--depth=0"), _parse_npm, "npm uninstall -g"
+        ("npm", "ls", "-g", "--json", "--depth=0"),
+        _parse_npm,
+        "npm uninstall -g",
+        fails_on_warnings=True,
     ),
     "uv": PackageManager(("uv", "tool", "list"), _parse_uv, "uv tool uninstall"),
     "pipx": PackageManager(("pipx", "list", "--short"), _parse_lines, "pipx uninstall"),

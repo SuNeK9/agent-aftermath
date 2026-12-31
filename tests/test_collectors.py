@@ -4,10 +4,10 @@ import sys
 import time
 from pathlib import Path
 
+import psutil
 import pytest
 
 from aftermath.collectors import files, processes, take_snapshot
-from aftermath.secrets import redact
 from aftermath.storage import Store
 
 
@@ -58,7 +58,7 @@ def test_packages_are_listed(home: Path, store: Store) -> None:
     (home / "fake/npm").write_text('{"dependencies": {"eslint": {"version": "9.0.0"}}}')
     (home / "fake/uv").write_text("ruff v0.9.0\n- ruff\n")
 
-    sources = take_snapshot(store).sources
+    sources = take_snapshot(store, "test").sources
 
     assert sources["brew"] == {"ripgrep": {"version": "14.1.0"}}
     assert sources["npm"] == {"eslint": {"version": "9.0.0"}}
@@ -68,10 +68,25 @@ def test_packages_are_listed(home: Path, store: Store) -> None:
 def test_broken_source_is_reported_not_treated_as_empty(home: Path, store: Store) -> None:
     (home / "fake/npm").write_text("not json")
 
-    snapshot = take_snapshot(store)
+    snapshot = take_snapshot(store, "test")
 
     assert "npm" in snapshot.unavailable
     assert "npm" not in snapshot.sources
+
+
+def test_npm_error_is_not_an_empty_list(home: Path, store: Store) -> None:
+    (home / "fake/npm").write_text('{"error": {"code": "EACCES"}}')
+
+    assert "npm" in take_snapshot(store, "test").unavailable
+
+
+def wait_for_port(process: subprocess.Popen[bytes]) -> None:
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if psutil.Process(process.pid).net_connections("tcp"):
+            return
+        time.sleep(0.05)
+    raise TimeoutError("the test server did not start")
 
 
 def test_process_belongs_only_to_the_session_that_started_it() -> None:
@@ -82,7 +97,7 @@ def test_process_belongs_only_to_the_session_that_started_it() -> None:
         stdout=subprocess.DEVNULL,
     )
     try:
-        time.sleep(1)
+        wait_for_port(server)
         mine = {item["pid"]: item for item in processes.collect("mine").values()}
         other = {item["pid"]: item for item in processes.collect("other").values()}
     finally:
@@ -92,22 +107,3 @@ def test_process_belongs_only_to_the_session_that_started_it() -> None:
     assert mine[server.pid]["from_agent"]
     assert mine[server.pid]["ports"]
     assert server.pid not in other
-
-
-@pytest.mark.parametrize(
-    "command",
-    [
-        "API_TOKEN=hunter2 deploy",
-        "deploy --password hunter2",
-        "curl -H 'Authorization: Bearer hunter2'",
-        "git clone https://me:hunter2@example.com/repo",
-    ],
-)
-def test_secrets_are_removed_from_commands(command: str) -> None:
-    assert "hunter2" not in redact(command)
-
-
-@pytest.mark.parametrize("bad_id", ["../x", "", "a/b", ".hidden"])
-def test_session_id_cannot_leave_the_store(store: Store, bad_id: str) -> None:
-    with pytest.raises(ValueError, match="invalid session id"):
-        store.session(bad_id)

@@ -9,7 +9,6 @@ from aftermath.storage import Store
 
 
 def collect(store: Store) -> dict[str, Item]:
-    """Describe the user's LaunchAgents and crontab."""
     items = files.collect(store, ("~/Library/LaunchAgents",))
     result = shell.run("crontab", "-l")
     if result and result.returncode == 0:

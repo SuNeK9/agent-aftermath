@@ -1,11 +1,14 @@
 """Data shared by every part of the tool."""
 
-from __future__ import annotations
-
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
-# One tracked thing (a file, a package, a process) as plain JSON data.
+# One tracked thing as plain JSON data. Its keys depend on the source:
+#   files, autostart  link, sha256, mode, secret, backup
+#                     (only link if the target is missing; link and unreadable if reading failed)
+#   crontab           sha256
+#   processes         pid, command, ports, started_at, from_agent
+#   packages          version
 Item = dict[str, Any]
 Kind = Literal["added", "changed", "removed"]
 
@@ -16,34 +19,21 @@ class CollectorError(Exception):
 
 @dataclass
 class Snapshot:
-    """The state of the computer at one moment."""
-
     created_at: float
-    # Source name -> item name -> item, e.g. {"npm": {"eslint": {"version": "9.0.0"}}}.
+    # {"npm": {"eslint": {"version": "9.0.0"}}}
     sources: dict[str, dict[str, Item]] = field(default_factory=dict)
-    # Source name -> why it could not be read.
+    # Sources that could not be read, with the reason.
     unavailable: dict[str, str] = field(default_factory=dict)
-
-    def to_json(self) -> dict[str, Any]:
-        """Return a form that `json.dumps` accepts."""
-        return asdict(self)
-
-    @classmethod
-    def from_json(cls, data: dict[str, Any]) -> Snapshot:
-        """Rebuild a snapshot saved with `to_json`."""
-        return cls(**data)
 
 
 @dataclass(frozen=True)
 class Change:
-    """One difference between two snapshots."""
-
     source: str
     name: str
     kind: Kind
     before: Item | None
     after: Item | None
-    # The agent's action that probably caused the change, if one was recorded.
+    # The agent's action that probably caused the change.
     evidence: str | None = None
 
     @property

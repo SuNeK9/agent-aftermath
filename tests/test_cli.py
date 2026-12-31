@@ -66,7 +66,7 @@ def test_run_with_unknown_program() -> None:
 
 
 def test_helpful_error_without_sessions() -> None:
-    aftermath("diff", code=2)
+    assert "no sessions yet" in aftermath("diff", code=2)
 
 
 def test_check_is_clean_then_finds_a_leftover(home: Path) -> None:
@@ -142,3 +142,13 @@ def test_undo_suggests_commands_for_packages(home: Path) -> None:
     aftermath("run", "--", "sh", "-c", "echo 'fd 10' > ~/fake/brew--formula")
 
     assert "brew uninstall fd" in aftermath("undo", "--yes")
+
+
+def test_check_does_not_claim_clean_when_a_source_is_broken(home: Path) -> None:
+    aftermath("snap")
+    (home / "fake/npm").write_text("broken")
+
+    output = aftermath("check", code=2)
+
+    assert "npm" in output
+    assert "Clean" not in output

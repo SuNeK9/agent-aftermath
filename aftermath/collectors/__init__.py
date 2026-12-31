@@ -9,7 +9,7 @@ from aftermath.models import CollectorError, Item, Snapshot
 from aftermath.storage import Store
 
 
-def take_snapshot(store: Store, session_id: str | None = None) -> Snapshot:
+def take_snapshot(store: Store, session_id: str) -> Snapshot:
     """Read all sources at the same time; one that fails does not stop the others."""
     sources: dict[str, Callable[[], dict[str, Item]]] = {
         "files": lambda: files.collect(store),

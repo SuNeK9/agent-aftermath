@@ -9,12 +9,16 @@ import time
 from pathlib import Path
 
 from aftermath.collectors import files
-from aftermath.models import Change, CollectorError
+from aftermath.collectors.packages import MANAGERS
+from aftermath.models import Change
 from aftermath.storage import Session, Store, write_atomic
 
 
+class UndoError(Exception):
+    pass
+
+
 def is_file(change: Change) -> bool:
-    """Tell whether the change is about a file rather than a package or a process."""
     return change.name.startswith("~/")
 
 
@@ -25,7 +29,9 @@ def obstacle(change: Change) -> str | None:
     if change.before is None:
         return None
     if not change.before.get("backup"):
-        return "there is no backup, because it looks secret or is too large"
+        if "unreadable" in change.before:
+            return "it could not be read before the session"
+        return "it looks secret" if change.before.get("secret") else "it is too large"
     if change.before["link"] != (change.after or {}).get("link"):
         return "it was replaced with, or used to be, a symbolic link"
     return None
@@ -35,7 +41,7 @@ def undo(change: Change, store: Store, session: Session) -> None:
     """Undo one file change, keeping the current version in the session's trash."""
     # The user may have edited the file while the confirmation question was open.
     if reason := obstacle(change):
-        raise CollectorError(reason)
+        raise UndoError(reason)
     path = _path(change)
     trash = session.folder / "trash" / str(time.time_ns()) / change.name.removeprefix("~/")
     trash.parent.mkdir(parents=True, mode=0o700)
@@ -48,6 +54,16 @@ def undo(change: Change, store: Store, session: Session) -> None:
         # resolve() keeps a symbolic link in place and writes to the file it points to.
         write_atomic(path.resolve(), content, change.before["mode"])
     _forget(change, session)
+
+
+def command_for(change: Change) -> str | None:
+    """Return a command that undoes a change which is not a file, if there is one."""
+    if change.source == "processes" and change.after:
+        return f"kill {change.after['pid']}"
+    if change.name == "crontab":
+        return "crontab -e"
+    manager = MANAGERS.get(change.source)
+    return f"{manager.uninstall} {change.name}" if manager and change.kind == "added" else None
 
 
 def _path(change: Change) -> Path:
@@ -64,4 +80,4 @@ def _forget(change: Change, session: Session) -> None:
         items.pop(change.name, None)
     else:
         items[change.name] = change.before
-    session.save("after", after.to_json())
+    session.save_snapshot("after", after)

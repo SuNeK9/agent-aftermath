@@ -11,47 +11,43 @@ from pathlib import Path
 from typing import Any
 
 from aftermath.secrets import redact
-from aftermath.storage import Session, Store
+from aftermath.storage import SESSION_VARIABLE, Session, Store
 
+# The events we need, each with the tools it is limited to.
 EVENTS = {
     "SessionStart": None,
     "PostToolUse": "Bash|Edit|Write",
     "PostToolUseFailure": "Bash|Edit|Write",
     "Stop": None,
 }
-"""The events we need, each with the tools it is limited to."""
 
 
 def on_session_start(session: Session, store: Store) -> None:
-    """Take the first snapshot and mark every command the agent will run."""
     from aftermath.collectors import take_snapshot
-    from aftermath.collectors.processes import SESSION_VARIABLE
 
     if environment_file := os.environ.get("CLAUDE_ENV_FILE"):
         with Path(environment_file).open("a") as file:
             file.write(f"export {SESSION_VARIABLE}={shlex.quote(session.id)}\n")
     # A resumed session keeps its original starting point.
     if session.snapshot("before") is None:
-        session.save("before", take_snapshot(store, session.id).to_json())
+        session.save_snapshot("before", take_snapshot(store, session.id))
 
 
 def on_tool_use(session: Session, event: dict[str, Any]) -> None:
-    """Log what the agent did, to explain later where a change came from."""
     tool_input = event.get("tool_input", {})
     action = tool_input.get("command") or tool_input.get("file_path")
     if action and session.folder.exists():
         session.log_action(redact(action))
 
 
-def on_stop(session: Session, store: Store, already_asked: bool) -> str | None:
+def on_stop(session: Session, store: Store, *, already_asked: bool) -> str | None:
     """Return cleanup instructions if the agent left something new behind.
 
-    Every finding is reported once, and never twice in a row, so the agent cannot get
-    stuck in a loop.
+    Every finding is reported once, so the agent cannot get stuck in a loop.
     """
     from aftermath import report
     from aftermath.collectors import take_snapshot
-    from aftermath.compare import compare
+    from aftermath.compare import compare, unreadable_sources
 
     before = session.snapshot("before")
     progress = session.load("progress") or {"actions": 0, "reported": []}
@@ -60,18 +56,23 @@ def on_stop(session: Session, store: Store, already_asked: bool) -> str | None:
         return None  # Nothing was done since the last check, so there is nothing to look for.
 
     after = take_snapshot(store, session.id)
-    session.save("after", after.to_json())
-    changes = compare(before, after, actions)
-    new = [change for change in changes if change.key not in progress["reported"]]
-    if already_asked:
-        new = []
-    reported = progress["reported"] + [change.key for change in new]
-    session.save("progress", {"actions": len(actions), "reported": reported})
-    return report.for_agent(new) if new else None
+    session.save_snapshot("after", after)
+    reported = set(progress["reported"])
+    changes = [c for c in compare(before, after, actions) if c.key not in reported]
+    unreadable = {
+        source: reason
+        for source, reason in unreadable_sources(before, after).items()
+        if source not in reported
+    }
+    if already_asked or not (changes or unreadable):
+        session.save("progress", {"actions": len(actions), "reported": sorted(reported)})
+        return None
+    reported |= {change.key for change in changes} | unreadable.keys()
+    session.save("progress", {"actions": len(actions), "reported": sorted(reported)})
+    return report.for_agent(changes, unreadable)
 
 
 def main() -> None:
-    """Read one event from Claude Code and react to it."""
     event = json.load(sys.stdin)
     store = Store()
     session = store.session(event["session_id"])
@@ -81,7 +82,9 @@ def main() -> None:
         case "PostToolUse" | "PostToolUseFailure":
             on_tool_use(session, event)
         case "Stop":
-            instructions = on_stop(session, store, event.get("stop_hook_active", False))
+            instructions = on_stop(
+                session, store, already_asked=event.get("stop_hook_active", False)
+            )
             if instructions:
                 print(json.dumps({"decision": "block", "reason": instructions}))
 

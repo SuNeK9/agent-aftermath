@@ -10,7 +10,6 @@ A command line tool for Linux and macOS that shows what an AI coding agent left 
 ## Code
 
 - Simple functions with one purpose each. No abstraction before it is needed.
-- Prefer an existing library over custom code, unless the standard library needs only a few lines.
 - Write a docstring or a comment only for what the name and the code do not say: why, limits, surprises.
 - Use full words for names. Pass flags by keyword.
 

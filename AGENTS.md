@@ -9,7 +9,7 @@ A macOS command line tool that shows what an AI coding agent left behind outside
 
 ## Code
 
-- Follow the `python-design-patterns` skill: simple functions, one purpose each, no early abstractions.
+- Simple functions with one purpose each. No abstraction before it is needed.
 - Prefer an existing library over custom code, unless the standard library needs only a few lines.
 - Write a docstring or a comment only for what the name and the code do not say: why, limits, surprises.
 - Use full words for names. Pass flags by keyword.

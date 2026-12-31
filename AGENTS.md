@@ -1,6 +1,6 @@
 # agent-aftermath
 
-A macOS command line tool that shows what an AI coding agent left behind outside its project.
+A command line tool for Linux and macOS that shows what an AI coding agent left behind outside its project.
 
 ## Commands
 

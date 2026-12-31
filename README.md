@@ -1,6 +1,6 @@
 # agent-aftermath
 
-`git status` for your Mac after an AI coding agent: see what it left behind outside the project, and undo it.
+`git status` for your computer after an AI coding agent: see what it left behind outside the project, and undo it.
 
 ```console
 $ aftermath run -- claude
@@ -12,15 +12,15 @@ npm
   +  eslint 9.1.0
 ```
 
-It watches shell and tool settings, LaunchAgents and cron, packages from Homebrew, npm, uv and pipx,
-and processes that the agent started or that listen on a port.
+It watches shell and tool settings, LaunchAgents, systemd user units and cron, packages from Homebrew,
+npm, uv and pipx, and processes that the agent started or that listen on a port.
 
 ## Install
 
-Needs macOS and [uv](https://docs.astral.sh/uv/). From this folder:
+Works on Linux and macOS; Windows is planned. Needs [uv](https://docs.astral.sh/uv/).
 
 ```bash
-uv tool install .
+uv tool install git+https://github.com/ostapondo/agent-aftermath
 ```
 
 ## Let agents check themselves
@@ -48,7 +48,7 @@ Exit code 1 means you left something behind: clean it up or explain why it stays
 
 ## Good to know
 
-- `undo` restores only files. For packages and processes it prints the command to run.
+- `undo` restores only files, and never those behind a linked folder. For packages and processes it prints the command to run.
 - Files that look secret are never stored, so they cannot be restored.
 - Changes made by you or other programs at the same time also show up.
 - It reports changes; it does not prevent them.

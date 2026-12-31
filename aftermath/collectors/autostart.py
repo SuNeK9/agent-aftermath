@@ -1,4 +1,7 @@
-"""Track what starts by itself: LaunchAgents and cron jobs."""
+"""Track what starts by itself: LaunchAgents and cron jobs.
+
+On Linux, systemd units are in ~/.config, which files.py already watches.
+"""
 
 import hashlib
 

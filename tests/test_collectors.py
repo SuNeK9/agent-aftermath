@@ -122,3 +122,11 @@ def test_process_belongs_only_to_the_session_that_started_it() -> None:
     assert mine[server.pid]["ports"]
     assert outer[server.pid]["from_agent"]
     assert server.pid not in other
+
+
+def test_systemd_unit_is_tracked(home: Path, store: Store) -> None:
+    unit = home / ".config/systemd/user/sync.service"
+    unit.parent.mkdir(parents=True)
+    unit.write_text("[Service]")
+
+    assert "~/.config/systemd/user/sync.service" in files.collect(store)

@@ -22,7 +22,7 @@ from aftermath.models import Change, Snapshot
 from aftermath.storage import SESSION_VARIABLE, Session, Store, nested_session
 
 app = typer.Typer(
-    help="git status for your Mac after an AI coding agent.",
+    help="git status for your computer after an AI coding agent.",
     no_args_is_help=True,
     add_completion=False,
     pretty_exceptions_enable=False,

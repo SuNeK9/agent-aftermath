@@ -1,7 +1,7 @@
 [project]
 name = "agent-aftermath"
 version = "0.1.0"
-description = "git status for your Mac after an AI coding agent"
+description = "git status for your computer after an AI coding agent"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

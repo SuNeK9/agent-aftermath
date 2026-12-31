@@ -13,7 +13,12 @@ _QUIET = {"HOMEBREW_NO_AUTO_UPDATE": "1", "NO_UPDATE_NOTIFIER": "1", "LC_ALL": "
 
 
 # Hooks may start with a shorter PATH than the user's terminal.
-_USUAL_FOLDERS = ("/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin")
+_USUAL_FOLDERS = (
+    "/opt/homebrew/bin",
+    "/home/linuxbrew/.linuxbrew/bin",
+    "/usr/local/bin",
+    "~/.local/bin",
+)
 
 
 def run(*command: str) -> subprocess.CompletedProcess[str]:

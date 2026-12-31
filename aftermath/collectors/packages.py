@@ -26,14 +26,12 @@ def _parse_npm(output: str) -> dict[str, str]:
 def _parse_pnpm(output: str) -> dict[str, str]:
     data = json.loads(output)
     if not isinstance(data, list):
-        raise ValueError("expected a list of pnpm packages")
+        raise ValueError("expected a list of pnpm global folders")
     packages = {}
-    for package in data:
-        match package:
-            case {"name": str(name), "version": str(version)} if name.strip() and version.strip():
-                packages[name] = version
-            case _:
-                raise ValueError("invalid pnpm package")
+    for folder in data:
+        dependencies = folder.get("dependencies", {})
+        for name, details in dependencies.items():
+            packages[name] = details.get("version", "")
     return packages
 
 

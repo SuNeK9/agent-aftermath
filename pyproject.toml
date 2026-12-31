@@ -27,6 +27,8 @@ dev = [
 
 [tool.ruff]
 line-length = 100
+# Installed skills are not our code.
+extend-exclude = [".claude"]
 
 [tool.ruff.lint]
 # D checks docstrings; the others catch bugs, dead code and outdated syntax.

@@ -19,6 +19,7 @@ _USUAL_FOLDERS = (
     "/home/linuxbrew/.linuxbrew/bin",
     "/usr/local/bin",
     "~/.local/bin",
+    "~/.cargo/bin",
 )
 
 

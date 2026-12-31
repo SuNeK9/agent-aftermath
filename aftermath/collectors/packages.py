@@ -1,6 +1,7 @@
 """Track globally installed packages."""
 
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -25,6 +26,19 @@ def _parse_npm(output: str) -> dict[str, str]:
 def _parse_uv(output: str) -> dict[str, str]:
     # Lines that start with "-" name the commands of the tool above them.
     return _parse_lines("\n".join(x for x in output.splitlines() if not x.startswith("-")))
+
+
+def _parse_cargo(output: str) -> dict[str, str]:
+    packages = {}
+    for line in output.splitlines():
+        if not line or line[0].isspace():
+            continue
+        # Cargo may include a local path or Git URL after the version.
+        match = re.fullmatch(r"([\w-]+) (v\d[\w.+-]*)(?: \(.*\))?:", line)
+        if not match:
+            raise ValueError("invalid cargo package header")
+        packages[match[1]] = match[2]
+    return packages
 
 
 @dataclass(frozen=True)
@@ -61,4 +75,5 @@ MANAGERS = {
     ),
     "uv": PackageManager(("uv", "tool", "list"), _parse_uv, "uv tool uninstall"),
     "pipx": PackageManager(("pipx", "list", "--short"), _parse_lines, "pipx uninstall"),
+    "cargo": PackageManager(("cargo", "install", "--list"), _parse_cargo, "cargo uninstall"),
 }

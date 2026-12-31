@@ -1,0 +1,90 @@
+import json
+import shlex
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+from typer.testing import CliRunner
+
+from aftermath import hook_settings
+from aftermath.cli import app
+
+
+@pytest.fixture
+def settings(home: Path) -> Path:
+    return home / ".claude/settings.json"
+
+
+def send(settings: Path, event: str, **details: Any) -> str:
+    """Run the installed hook command the way Claude Code does."""
+    [group] = json.loads(settings.read_text())["hooks"][event]
+    payload = {"session_id": "abc-123", "hook_event_name": event, **details}
+    result = subprocess.run(
+        shlex.split(group["hooks"][0]["command"]),
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    return result.stdout
+
+
+def test_agent_is_asked_once_to_clean_up(
+    home: Path, settings: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    environment_file = home / "environment"
+    monkeypatch.setenv("CLAUDE_ENV_FILE", str(environment_file))
+    hook_settings.install(settings)
+    send(settings, "SessionStart")
+    assert environment_file.read_text() == "export AFTERMATH_SESSION=abc-123\n"
+    assert send(settings, "Stop") == ""
+
+    (home / ".zshrc").write_text("x")
+    send(settings, "PostToolUse", tool_input={"command": "echo x > ~/.zshrc"})
+    answer = json.loads(send(settings, "Stop", stop_hook_active=False))
+
+    assert answer["decision"] == "block"
+    assert "~/.zshrc (probably: echo x > ~/.zshrc)" in answer["reason"]
+    send(settings, "PostToolUse", tool_input={"command": "true"})
+    assert send(settings, "Stop", stop_hook_active=False) == ""
+
+
+def test_agent_is_never_asked_twice_in_a_row(home: Path, settings: Path) -> None:
+    hook_settings.install(settings)
+    send(settings, "SessionStart")
+    (home / ".zshrc").write_text("x")
+    send(settings, "PostToolUse", tool_input={"command": "true"})
+
+    assert send(settings, "Stop", stop_hook_active=True) == ""
+
+
+def test_secrets_are_not_logged(home: Path, settings: Path) -> None:
+    hook_settings.install(settings)
+    send(settings, "SessionStart")
+    send(settings, "PostToolUse", tool_input={"command": "API_KEY=hunter2 deploy"})
+
+    logs = [path.read_text() for path in home.rglob("actions.jsonl")]
+    assert len(logs) == 1
+    assert "hunter2" not in logs[0]
+
+
+def test_install_twice_and_remove_keep_other_settings(settings: Path) -> None:
+    other = {"model": "opus", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "x"}]}]}}
+    settings.parent.mkdir()
+    settings.write_text(json.dumps(other))
+
+    hook_settings.install(settings)
+    hook_settings.install(settings)
+    assert len(json.loads(settings.read_text())["hooks"]["Stop"]) == 2
+
+    hook_settings.remove(settings)
+    assert json.loads(settings.read_text()) == other
+
+
+def test_broken_settings_are_left_alone(settings: Path) -> None:
+    settings.parent.mkdir()
+    settings.write_text("{ broken")
+
+    assert CliRunner().invoke(app, ["install-hooks"]).exit_code == 2
+    assert settings.read_text() == "{ broken"

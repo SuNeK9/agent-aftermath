@@ -4,14 +4,17 @@ import json
 import os
 import signal
 import subprocess
+import sys
 import time
+from collections.abc import Callable
 from dataclasses import asdict
+from pathlib import Path
 from typing import Annotated
 
 import typer
 from rich.console import Console
 
-from aftermath import report
+from aftermath import hook_settings, report
 from aftermath import undo as undoing
 from aftermath.collectors import take_snapshot
 from aftermath.collectors.processes import SESSION_VARIABLE
@@ -124,9 +127,34 @@ def list_sessions() -> None:
             console.print(f"{started}  {session.id}", highlight=False)
 
 
+@app.command()
+def install_hooks() -> None:
+    """Make Claude Code check itself automatically after every task."""
+    if "uv/archive" in sys.executable or "/.cache/uv/" in sys.executable:
+        raise typer.BadParameter("run `uv tool install agent-aftermath` first; uvx is temporary")
+    _edit_settings(hook_settings.install)
+    console.print("Hooks installed. They work in new Claude Code sessions.")
+
+
+@app.command()
+def remove_hooks() -> None:
+    """Stop the automatic checks in Claude Code."""
+    _edit_settings(hook_settings.remove)
+    console.print("Hooks removed.")
+
+
 def main() -> None:
     """Start the command line interface."""
     app()
+
+
+def _edit_settings(edit: Callable[[Path], None]) -> None:
+    settings_file = Path.home() / ".claude/settings.json"
+    try:
+        edit(settings_file)
+    except (OSError, ValueError) as error:
+        errors.print(f"Did not change {settings_file}: {error}", markup=False)
+        raise typer.Exit(2) from error
 
 
 def _run_agent(command: list[str], session_id: str) -> int:

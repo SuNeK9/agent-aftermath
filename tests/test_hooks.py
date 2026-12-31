@@ -82,9 +82,32 @@ def test_install_twice_and_remove_keep_other_settings(settings: Path) -> None:
     assert json.loads(settings.read_text()) == other
 
 
-def test_broken_settings_are_left_alone(settings: Path) -> None:
+@pytest.mark.parametrize("content", ["{ broken", "[]", '{"hooks": {"Stop": [1]}}'])
+def test_broken_settings_are_left_alone(settings: Path, content: str) -> None:
     settings.parent.mkdir()
-    settings.write_text("{ broken")
+    settings.write_text(content)
 
     assert CliRunner().invoke(app, ["install-hooks"]).exit_code == 2
-    assert settings.read_text() == "{ broken"
+    assert settings.read_text() == content
+
+
+def test_project_files_are_never_imported(
+    settings: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "shlex.py").write_text("raise SystemExit('the project took over the hook')")
+    monkeypatch.chdir(tmp_path)
+    hook_settings.install(settings)
+
+    send(settings, "SessionStart")
+
+
+def test_user_hook_in_our_group_survives(settings: Path) -> None:
+    hook_settings.install(settings)
+    data = json.loads(settings.read_text())
+    mine = {"type": "command", "command": "notify"}
+    data["hooks"]["Stop"][0]["hooks"].append(mine)
+    settings.write_text(json.dumps(data))
+
+    hook_settings.remove(settings)
+
+    assert json.loads(settings.read_text()) == {"hooks": {"Stop": [{"hooks": [mine]}]}}

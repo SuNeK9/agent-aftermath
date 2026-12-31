@@ -148,7 +148,7 @@ def _edit_settings(edit: Callable[[Path], None]) -> None:
     settings_file = Path.home() / ".claude/settings.json"
     try:
         edit(settings_file)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         errors.print(f"Did not change {settings_file}: {error}", markup=False)
         raise typer.Exit(2) from error
 

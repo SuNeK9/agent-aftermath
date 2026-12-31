@@ -6,7 +6,6 @@ from dataclasses import dataclass
 
 from aftermath import shell
 from aftermath.models import CollectorError, Item
-from aftermath.secrets import redact
 
 
 def _parse_lines(output: str) -> dict[str, str]:
@@ -39,9 +38,7 @@ class PackageManager:
     def collect(self) -> dict[str, Item]:
         result = shell.run(*self.list_command)
         if result.returncode and not self.fails_on_warnings:
-            raise CollectorError(
-                f"{self.list_command[0]} failed: {redact(result.stderr.strip())[:200]}"
-            )
+            raise CollectorError(f"{self.list_command[0]} failed: {shell.error_text(result)}")
         try:
             versions = self.parse(result.stdout)
         except (ValueError, AttributeError) as error:

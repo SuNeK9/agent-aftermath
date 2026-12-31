@@ -4,7 +4,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
-from aftermath.collectors import autostart, files, packages, processes, worktrees
+from aftermath.collectors import autostart, docker, files, packages, processes, worktrees
 from aftermath.models import CollectorError, Item, ProgramNotFoundError, Snapshot
 from aftermath.storage import Store
 
@@ -19,6 +19,8 @@ def take_snapshot(store: Store, session_id: str, before: Snapshot | None = None)
         "files": lambda: files.collect(store),
         "autostart": lambda: autostart.collect(store),
         "processes": lambda: processes.collect(session_id),
+        "docker": docker.collect_containers,
+        "docker volumes": docker.collect_volumes,
         "worktrees": lambda: _collect_worktrees(snapshot, before),
         **{name: manager.collect for name, manager in packages.MANAGERS.items()},
     }

@@ -4,7 +4,6 @@ from pathlib import Path
 
 from aftermath import shell
 from aftermath.models import CollectorError, Item
-from aftermath.secrets import redact
 
 
 def find_repository() -> str | None:
@@ -45,5 +44,5 @@ def _describe(path: str, details: dict[str, str]) -> Item:
 def _git(*arguments: str) -> str:
     result = shell.run("git", *arguments)
     if result.returncode != 0:
-        raise CollectorError(f"git failed: {redact(result.stderr.strip())[:200]}")
+        raise CollectorError(f"git failed: {shell.error_text(result)}")
     return result.stdout

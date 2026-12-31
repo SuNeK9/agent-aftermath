@@ -32,7 +32,7 @@ def compare(before: Snapshot, after: Snapshot, actions: Sequence[str] = ()) -> l
 def unreadable_sources(before: Snapshot, after: Snapshot) -> dict[str, str]:
     """Return what could not be compared, with the reason."""
     found_once = before.sources.keys() ^ after.sources.keys()
-    reasons = dict.fromkeys(sorted(found_once), "its program was found only once")
+    reasons = dict.fromkeys(sorted(found_once), "its program was available only once")
     for source in before.sources.keys() & after.sources.keys():
         old, new = _unreadable(before.sources[source]), _unreadable(after.sources[source])
         # A file that is never readable is not news, and nobody can act on it.

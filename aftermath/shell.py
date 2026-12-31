@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 from aftermath.models import CollectorError, ProgramNotFoundError
+from aftermath.secrets import redact
 
 _TIMEOUT_SECONDS = 20
 # Listing packages must never trigger an update or a network request.
@@ -39,3 +40,8 @@ def run(*command: str) -> subprocess.CompletedProcess[str]:
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise CollectorError(f"{command[0]} failed: {error}") from error
+
+
+def error_text(result: subprocess.CompletedProcess[str]) -> str:
+    """Return the start of an error message, which may quote settings with passwords."""
+    return redact(result.stderr.strip())[:200]

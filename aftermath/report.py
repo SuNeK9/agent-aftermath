@@ -75,6 +75,10 @@ def _title(change: Change) -> Text:
     if "version" in {**old, **new}:
         versions = " -> ".join(item["version"] for item in (old, new) if item)
         return Text(f"{change.name} {versions}")
+    if change.source == "docker":
+        item = new or old
+        ports = f", ports {item['ports']}" if item["ports"] else ""
+        return Text(f"{change.name} [{item['image']}] {item['state']}{ports}")
     if change.source == "worktrees":
         item = new or old
         warning = ", has uncommitted changes" if item["uncommitted"] else ""

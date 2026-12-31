@@ -13,6 +13,8 @@ TOKENS = [
     "npm_" + "a" * 36,
     "xoxb-" + "1" * 12,
     "AKIA" + "A" * 16,
+    "glpat-" + "a" * 20,
+    "eyJ" + "a" * 20 + ".abc.def",
     "AIza" + "a" * 35,
     "AGE-SECRET-KEY-1" + "A" * 20,
 ]
@@ -34,6 +36,12 @@ def test_known_tokens_are_removed(token: str) -> None:
         ("curl -u me:hunter2 example.com", "curl -u *** example.com"),
         ("mysql -u root -phunter2 db", "mysql -u root -p*** db"),
         ("sshpass -p hunter2 ssh host", "sshpass -p *** ssh host"),
+        ("curl -sSu me:hunter2 example.com", "curl -sSu *** example.com"),
+        ("docker login -u me -p hunter2", "docker login -u me -p ***"),
+        ("redis-cli -a hunter2 ping", "redis-cli -a *** ping"),
+        ("MYSQL_PWD=hunter2 mysqldump", "MYSQL_PWD=*** mysqldump"),
+        ("""tool --password 'it'"'"'s hunter2' x""", "tool --password *** x"),
+        (r"""{"password": "a\"hunter2"}""", '{"password": ***}'),
         ("DB_PASS=hunter2 migrate", "DB_PASS=*** migrate"),
         ("tool '--password=my hunter2'", "tool '--password=***'"),
         (r'send "{\"password\": \"hunter2\"}"', r'send "{\"password\": ***}"'),
@@ -44,7 +52,9 @@ def test_only_the_secret_part_is_removed(command: str, expected: str) -> None:
     assert redact(command) == expected
 
 
-@pytest.mark.parametrize("command", ["npm install -g eslint", "ls ~/.ssh", "git push origin main"])
+@pytest.mark.parametrize(
+    "command", ["npm install -g eslint", "ls ~/.ssh", "git push", "docker run -u 1000:1000 x"]
+)
 def test_ordinary_commands_stay_readable(command: str) -> None:
     assert redact(command) == command
 
@@ -64,7 +74,9 @@ def test_secret_files_are_recognised_by_content(content: str) -> None:
     assert is_secret_file(Path("settings.conf"), content.encode())
 
 
-@pytest.mark.parametrize("piece", ["a", "a-", "token", "pass", "://", "mysql ", "'-", "sk-"])
+@pytest.mark.parametrize(
+    "piece", ["a", "a-", "token", "pass", "://", "mysql ", "'-", "sk-", " -u=", '\\"', "login "]
+)
 def test_long_lines_are_fast(piece: str) -> None:
     started = time.monotonic()
 

@@ -9,6 +9,7 @@ from typer.testing import CliRunner
 
 from aftermath import hook_settings
 from aftermath.cli import app
+from aftermath.storage import Store
 
 
 @pytest.fixture
@@ -134,3 +135,44 @@ def test_diff_is_current_while_the_agent_still_works(home: Path, settings: Path)
     send(settings, "PostToolUse", tool_input={"command": "echo x > ~/.zshrc"})
 
     assert "~/.zshrc" in CliRunner().invoke(app, ["diff"]).output
+
+
+def test_older_or_read_only_work_of_others_does_not_hide_a_change(
+    home: Path, settings: Path
+) -> None:
+    hook_settings.install(settings)
+    send(settings, "SessionStart", "first")
+    send(settings, "PostToolUse", "first", tool_input={"command": "cat ~/.zshrc"})
+    send(settings, "SessionStart", "second")
+    (home / ".zshrc").write_text("x")
+    send(settings, "PostToolUse", "second", tool_input={"command": "./setup.sh"})
+
+    assert "~/.zshrc" in send(settings, "Stop", "second")
+
+
+def test_outer_session_answers_for_the_inner_one(
+    home: Path, settings: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook_settings.install(settings)
+    CliRunner().invoke(app, ["snap"])
+    outer = Store().sessions()[0].id
+    monkeypatch.setenv("AFTERMATH_SESSION", outer)
+    send(settings, "SessionStart", "inner")
+    (home / ".zshrc").write_text("x")
+    send(settings, "PostToolUse", "inner", tool_input={"command": "echo x > ~/.zshrc"})
+
+    result = CliRunner().invoke(app, ["check", outer])
+
+    assert result.exit_code == 1
+    assert "~/.zshrc" in result.output
+
+
+def test_similar_user_hook_survives(settings: Path) -> None:
+    mine = {"hooks": {"Stop": [{"hooks": [{"command": "python check_aftermath.hooks.py"}]}]}}
+    settings.parent.mkdir()
+    settings.write_text(json.dumps(mine))
+
+    hook_settings.install(settings)
+    hook_settings.remove(settings)
+
+    assert json.loads(settings.read_text()) == mine

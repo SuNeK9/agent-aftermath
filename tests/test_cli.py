@@ -4,6 +4,7 @@ import signal
 import sys
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from aftermath.cli import app
@@ -163,3 +164,38 @@ def test_undo_without_questions_needs_a_session() -> None:
     aftermath("snap")
 
     assert "needs a session id" in aftermath("undo", "--yes", code=2)
+
+
+def test_undo_does_not_follow_a_link_that_changed(home: Path) -> None:
+    for name in ("one", "two"):
+        (home / name).mkdir()
+        (home / name / "init.lua").write_text(name)
+    (home / ".config").mkdir()
+    (home / ".config/nvim").symlink_to(home / "one")
+    aftermath("run", "--", "sh", "-c", "ln -sfn ~/two ~/.config/nvim")
+
+    assert "folder link" in aftermath("undo", latest(), "--yes")
+
+    assert (home / "two/init.lua").read_text() == "two"
+
+
+def test_undo_without_questions_needs_an_ended_session(home: Path) -> None:
+    aftermath("snap")
+    (home / ".zshrc").write_text("mine")
+
+    aftermath("undo", latest(), "--yes", code=2)
+
+    assert (home / ".zshrc").read_text() == "mine"
+
+
+def test_passwords_in_error_messages_are_hidden(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    broken = home / "broken"
+    broken.mkdir()
+    (broken / "uv").write_text("#!/bin/sh\necho 'url https://me:hunter2@host' >&2; exit 1\n")
+    (broken / "uv").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{broken}:{os.environ['PATH']}")
+    aftermath("snap")
+
+    assert "hunter2" not in aftermath("check", code=2)

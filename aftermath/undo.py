@@ -24,10 +24,15 @@ def is_file(change: Change) -> bool:
 
 def obstacle(change: Change) -> str | None:
     """Return why this file cannot be undone safely, or None if it can."""
-    if files.describe(_path(change)) != change.after:
+    path = _path(change)
+    if files.describe(path) != change.after:
         return "it changed again after the session"
+    if path.parent.resolve() != Path.home().resolve() / path.relative_to(Path.home()).parent:
+        return "it is behind a folder link, which may lead somewhere else now"
     if change.before is None:
         return None
+    if "sha256" not in change.before:
+        return "it was a link without a file behind it"
     if not change.before.get("backup"):
         return "it looks secret" if change.before.get("secret") else "it is too large"
     if change.before["link"] != (change.after or {}).get("link"):

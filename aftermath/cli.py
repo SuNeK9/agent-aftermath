@@ -71,7 +71,7 @@ def diff(
     """Show what changed during a session."""
     store = Store()
     session, before = _open(store, session_id)
-    after = _end_of(session, store)
+    after = _saved_end_of(session) or take_snapshot(store, session.id)
     changes = compare(before, after, session.actions())
     unreadable = unreadable_sources(before, after)
     if as_json:
@@ -90,9 +90,9 @@ def check(session_id: SessionId = None) -> None:
     store = Store()
     session, before = _open(store, session_id)
     now = take_snapshot(store, session.id)
-    changes = leftovers(store, session, before, now)
+    changes, possibly_others = leftovers(store, session, before, now)
     unreadable = unreadable_sources(before, now)
-    typer.echo(report.for_agent(changes, unreadable))
+    typer.echo(report.for_agent(changes, unreadable, possibly_others))
     if changes:
         raise typer.Exit(1)
     if unreadable:
@@ -112,7 +112,12 @@ def undo_changes(
     store = Store()
     session, before = _open(store, session_id)
     console.print(f"Session {session.id}", highlight=False)
-    for change in compare(before, _end_of(session, store), session.actions()):
+    end = _saved_end_of(session)
+    if end is None:
+        if yes:
+            raise typer.BadParameter("this session has not ended, so --yes may undo your own edits")
+        console.print("This session has not ended, so your own later edits are listed too.")
+    for change in compare(before, end or take_snapshot(store, session.id), session.actions()):
         if undo.is_file(change):
             _undo_file(change, store, session, dry_run=dry_run, ask=not yes)
         elif command := undo.command_for(change):
@@ -214,9 +219,8 @@ def _open(store: Store, session_id: str | None) -> tuple[Session, Snapshot]:
     return session, before
 
 
-def _end_of(session: Session, store: Store) -> Snapshot:
-    """Return the state at the end of a session, or the current one if it has not ended."""
+def _saved_end_of(session: Session) -> Snapshot | None:
+    """Return the state at the end of a session, or None if the agent has worked since."""
     progress = session.load("progress")
     is_still_working = progress is not None and len(session.actions()) > progress["actions"]
-    after = None if is_still_working else session.snapshot("after")
-    return after or take_snapshot(store, session.id)
+    return None if is_still_working else session.snapshot("after")

@@ -25,7 +25,9 @@ def show(console: Console, changes: list[Change], unreadable: dict[str, str]) ->
         console.print(Text(f"Could not check {source}: {reason}", "yellow"))
 
 
-def for_agent(changes: list[Change], unreadable: dict[str, str]) -> str:
+def for_agent(
+    changes: list[Change], unreadable: dict[str, str], possibly_others: list[Change] | None = None
+) -> str:
     lines = []
     if changes:
         lines.append("These things changed outside the project since the session started:")
@@ -34,6 +36,9 @@ def for_agent(changes: list[Change], unreadable: dict[str, str]) -> str:
             "Clean up what you left behind by accident. For what the user asked for, tell the user",
             "that it stays and why. Do not touch anything that you did not create or change.",
         ]
+    if possibly_others:
+        lines.append("Another agent probably changed these. Leave them alone if it was not you:")
+        lines += [_line(change) for change in possibly_others]
     if unreadable:
         lines.append("These sources could not be checked, so tell the user about them:")
         lines += [f"- {source}: {reason}" for source, reason in unreadable.items()]

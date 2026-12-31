@@ -15,8 +15,8 @@ _MODULE = "aftermath.hooks"
 def install(settings_file: Path) -> None:
     settings = _without_our_hooks(_read(settings_file))
     # The full path to Python makes the hooks work whatever PATH Claude Code has.
-    # -P stops Python from importing files of the project that the agent works in.
-    command = f"{shlex.quote(sys.executable)} -P -m {_MODULE}"
+    # -E and -P stop Python from importing files of the project that the agent works in.
+    command = f"{shlex.quote(sys.executable)} -EP -m {_MODULE}"
     hooks = settings.setdefault("hooks", {})
     for event, tools in EVENTS.items():
         group: dict[str, Any] = {"hooks": [{"type": "command", "command": command}]}
@@ -59,5 +59,7 @@ def _without_our_hooks(settings: dict[str, Any]) -> dict[str, Any]:
 
 def _without_our_commands(group: dict[str, Any]) -> dict[str, Any]:
     """Keep the user's own hooks, even when they share a group with ours."""
-    hooks = [hook for hook in group["hooks"] if _MODULE not in hook.get("command", "")]
+    hooks = [
+        hook for hook in group["hooks"] if not hook.get("command", "").endswith(f" -m {_MODULE}")
+    ]
     return {**group, "hooks": hooks}

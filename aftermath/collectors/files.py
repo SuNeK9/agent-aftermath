@@ -51,8 +51,9 @@ def collect(store: Store, watched: tuple[str, ...] = WATCHED) -> dict[str, Item]
 
 def describe(path: Path, store: Store | None = None) -> Item | None:
     """Describe one file, and back it up if a store is given and the content is safe to keep."""
-    link = str(path.readlink()) if path.is_symlink() else None
+    link = None
     try:
+        link = str(path.readlink()) if path.is_symlink() else None
         info = path.stat()
         if not stat.S_ISREG(info.st_mode):
             return {"link": link} if link else None
@@ -84,7 +85,7 @@ def _hash_large_file(path: Path) -> str:
 
 def _files_in(root: Path, items: dict[str, Item]) -> Iterator[Path]:
     """Yield the files of a folder, also behind links, and add unreadable folders to the items."""
-    if not root.is_dir():
+    if not _is_folder(root):
         yield root
         return
 
@@ -92,15 +93,26 @@ def _files_in(root: Path, items: dict[str, Item]) -> Iterator[Path]:
         items[_short_name(Path(error.filename))] = {"link": None, "unreadable": error.strerror}
 
     visited = set()
-    for folder, subfolders, files in os.walk(root, onerror=mark_unreadable, followlinks=True):
-        real_folder = Path(folder).resolve()
-        if real_folder in visited:
-            subfolders.clear()  # Links can form a loop.
-            continue
-        visited.add(real_folder)
-        subfolders[:] = [name for name in subfolders if name not in _IGNORED_FOLDERS]
-        links = [name for name in subfolders if Path(folder, name).is_symlink()]
-        yield from (Path(folder, name) for name in [*files, *links])
+    # Links wait for their turn, so that a file is always listed under its real folder first.
+    waiting = [root]
+    for start in waiting:
+        for folder, subfolders, files in os.walk(start, onerror=mark_unreadable):
+            real_folder = Path(folder).resolve()
+            if real_folder in visited:
+                subfolders.clear()  # Links can form a loop.
+                continue
+            visited.add(real_folder)
+            subfolders[:] = [name for name in subfolders if name not in _IGNORED_FOLDERS]
+            links = [Path(folder, name) for name in subfolders if Path(folder, name).is_symlink()]
+            waiting += links
+            yield from (*(Path(folder, name) for name in files), *links)
+
+
+def _is_folder(path: Path) -> bool:
+    try:
+        return path.is_dir()
+    except OSError:
+        return False  # describe() will report it as unreadable.
 
 
 def _short_name(path: Path) -> str:

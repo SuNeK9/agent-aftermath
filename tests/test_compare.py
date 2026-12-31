@@ -84,3 +84,14 @@ def test_files_in_a_folder_that_was_unreadable_are_not_new(home: Path, store: St
 
     assert compare(before, after) == []
     assert "~/.config/app" in unreadable_sources(before, after)
+
+
+def test_new_link_to_a_watched_folder_removes_nothing(home: Path, store: Store) -> None:
+    (home / ".config/real/deep").mkdir(parents=True)
+    (home / ".config/real/deep/f.txt").write_text("x")
+    before = Snapshot(100, {"files": files.collect(store)})
+    for name in ("a", "m", "z"):
+        (home / ".config" / name).symlink_to(home / ".config/real/deep")
+    after = Snapshot(200, {"files": files.collect(store)})
+
+    assert {change.kind for change in compare(before, after)} == {"added"}

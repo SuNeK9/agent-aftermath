@@ -65,15 +65,18 @@ class Session:
             self.folder / "actions.jsonl", os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600
         )
         with os.fdopen(descriptor, "a") as file:
-            file.write(json.dumps(action) + "\n")
+            file.write(json.dumps([time.time(), action]) + "\n")
 
-    def actions(self) -> list[str]:
+    def actions(self, since: float = 0) -> list[str]:
         path = self.folder / "actions.jsonl"
-        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+        if not path.exists():
+            return []
+        lines = [json.loads(line) for line in path.read_text().splitlines()]
+        return [action for moment, action in lines if moment >= since]
 
-    def worked_after(self, moment: float) -> bool:
-        path = self.folder / "actions.jsonl"
-        return path.exists() and path.stat().st_mtime > moment
+    def is_inside(self, session_id: str) -> bool:
+        """Tell whether this session was started from within another one."""
+        return session_id in (self.load("nested") or [])
 
 
 class Store:

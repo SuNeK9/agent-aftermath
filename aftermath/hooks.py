@@ -28,6 +28,7 @@ def on_session_start(session: Session, store: Store) -> None:
     if environment_file := os.environ.get("CLAUDE_ENV_FILE"):
         with Path(environment_file).open("a") as file:
             file.write(f"export {SESSION_VARIABLE}={shlex.quote(nested_session(session.id))}\n")
+    session.save("nested", nested_session(session.id).split("/"))
     # A resumed session keeps its original starting point.
     if session.snapshot("before") is None:
         session.save_snapshot("before", take_snapshot(store, session.id))
@@ -51,15 +52,15 @@ def on_stop(session: Session, store: Store, *, already_asked: bool) -> str | Non
     from aftermath.leftovers import leftovers
 
     before = session.snapshot("before")
-    progress = session.load("progress") or {"actions": 0, "reported": []}
+    progress = session.load("progress")
     actions = session.actions()
-    if before is None or len(actions) == progress["actions"]:
+    if before is None or (progress and len(actions) == progress["actions"]):
         return None  # Nothing was done since the last check, so there is nothing to look for.
 
     after = take_snapshot(store, session.id)
     session.save_snapshot("after", after)
-    reported = set(progress["reported"])
-    changes = [c for c in leftovers(store, session, before, after) if c.key not in reported]
+    reported = set(progress["reported"]) if progress else set()
+    changes = [c for c in leftovers(store, session, before, after).own if c.key not in reported]
     unreadable = {
         source: reason
         for source, reason in unreadable_sources(before, after).items()

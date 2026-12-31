@@ -14,6 +14,7 @@ FAKE_TOOLS = {
     "npm": 'cat "$HOME/fake/npm" 2>/dev/null || echo "{}"',
     "uv": 'cat "$HOME/fake/uv" 2>/dev/null; exit 0',
     "pipx": 'cat "$HOME/fake/pipx" 2>/dev/null; exit 0',
+    "cargo": 'test "$*" = "install --list" || exit 1; cat "$HOME/fake/cargo" 2>/dev/null; exit 0',
     "crontab": 'cat "$HOME/fake/crontab" 2>/dev/null || { echo "no crontab for you" >&2; exit 1; }',
 }
 

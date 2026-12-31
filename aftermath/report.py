@@ -19,7 +19,7 @@ def show(console: Console, changes: list[Change], unreadable: dict[str, str]) ->
         table = Table.grid(padding=(0, 2))
         for change in (change for change in changes if change.source == source):
             sign, color = _SIGNS[change.kind]
-            table.add_row(Text(f"  {sign}", color), _title(change), Text(_cause(change), "dim"))
+            table.add_row(Text(f"  {sign}", color), _title(change), Text(cause(change), "dim"))
         console.print(Group(Text(source, "bold"), table))
     for source, reason in unreadable.items():
         console.print(Text(f"Could not check {source}: {reason}", "yellow"))
@@ -52,14 +52,14 @@ def patch(change: Change, store: Store) -> str:
 
 
 def _line(change: Change) -> str:
-    cause = _cause(change)
-    return f"- {change.source}: {change.kind} {_title(change)}" + (f" ({cause})" if cause else "")
+    reason = f" ({cause(change)})" if cause(change) else ""
+    return f"- {change.source}: {change.kind} {_title(change)}{reason}"
 
 
-def _cause(change: Change) -> str:
+def cause(change: Change) -> str:
     if change.after and change.after.get("from_agent"):
         return "started by the agent"
-    return f"probably: {_shorten(change.evidence)}" if change.evidence else ""
+    return f"mentioned in: {_shorten(change.evidence)}" if change.evidence else ""
 
 
 def _title(change: Change) -> Text:

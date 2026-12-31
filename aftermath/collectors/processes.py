@@ -35,7 +35,7 @@ def _agent_helpers(this_process: psutil.Process, session_id: str) -> set[int]:
 
     They end together with the agent, so they are not leftovers yet.
     """
-    marked = [parent for parent in this_process.parents() if _session_of(parent) == session_id]
+    marked = [parent for parent in this_process.parents() if session_id in _sessions_of(parent)]
     if not marked:
         return set()
     agent = marked[-1]  # parents() goes from the nearest to the furthest.
@@ -43,24 +43,25 @@ def _agent_helpers(this_process: psutil.Process, session_id: str) -> set[int]:
 
 
 def _describe(process: psutil.Process, session_id: str) -> Item | None:
-    owner = _session_of(process)
-    if owner not in (None, session_id):
+    owners = _sessions_of(process)
+    if owners and session_id not in owners:
         return None  # Another agent, working at the same time, answers for this process.
     connections = process.net_connections("tcp")
     ports = sorted({c.laddr.port for c in connections if c.status == psutil.CONN_LISTEN})
-    if owner is None and not ports:
+    if not owners and not ports:
         return None
     return {
         "pid": process.pid,
         "command": redact(shlex.join(process.cmdline())) or process.name(),
         "ports": ports,
         "started_at": process.create_time(),
-        "from_agent": owner is not None,
+        "from_agent": bool(owners),
     }
 
 
-def _session_of(process: psutil.Process) -> str | None:
+def _sessions_of(process: psutil.Process) -> list[str]:
     try:
-        return process.environ().get(SESSION_VARIABLE)
+        value = process.environ().get(SESSION_VARIABLE)
+        return value.split("/") if value else []
     except (psutil.Error, OSError):
-        return None  # macOS hides the environment of its own programs.
+        return []  # macOS hides the environment of its own programs.

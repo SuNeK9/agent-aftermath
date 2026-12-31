@@ -7,12 +7,17 @@ from pathlib import Path
 from typer.testing import CliRunner
 
 from aftermath.cli import app
+from aftermath.storage import Store
 
 
 def aftermath(*args: str, code: int = 0) -> str:
     result = CliRunner().invoke(app, args)
     assert result.exit_code == code, result.output
     return result.output
+
+
+def latest() -> str:
+    return Store().sessions()[0].id
 
 
 def test_snap_then_diff(home: Path) -> None:
@@ -90,7 +95,7 @@ def test_undo_restores_and_moves_new_files_to_trash(home: Path) -> None:
     (home / ".zshrc").chmod(0o640)
     aftermath("run", "--", "sh", "-c", "echo new > ~/.zshrc; echo new > ~/.profile")
 
-    aftermath("undo", "--yes")
+    aftermath("undo", latest(), "--yes")
 
     assert (home / ".zshrc").read_text() == "old"
     assert (home / ".zshrc").stat().st_mode & 0o777 == 0o640
@@ -104,7 +109,7 @@ def test_undo_brings_back_a_deleted_file(home: Path) -> None:
     (home / ".zshrc").write_text("old")
     aftermath("run", "--", "sh", "-c", "rm ~/.zshrc")
 
-    aftermath("undo", "--yes")
+    aftermath("undo", latest(), "--yes")
 
     assert (home / ".zshrc").read_text() == "old"
 
@@ -114,7 +119,7 @@ def test_undo_never_overwrites_later_edits(home: Path) -> None:
     aftermath("run", "--", "sh", "-c", "echo agent > ~/.zshrc")
     (home / ".zshrc").write_text("mine")
 
-    assert "changed again" in aftermath("undo", "--yes")
+    assert "changed again" in aftermath("undo", latest(), "--yes")
     assert (home / ".zshrc").read_text() == "mine"
 
 
@@ -123,7 +128,7 @@ def test_undo_keeps_symlinks(home: Path) -> None:
     (home / ".zshrc").symlink_to(home / "dotfiles")
     aftermath("run", "--", "sh", "-c", "echo agent > ~/.zshrc")
 
-    aftermath("undo", "--yes")
+    aftermath("undo", latest(), "--yes")
 
     assert (home / ".zshrc").is_symlink()
     assert (home / "dotfiles").read_text() == "old"
@@ -141,7 +146,7 @@ def test_undo_changes_nothing_without_consent(home: Path) -> None:
 def test_undo_suggests_commands_for_packages(home: Path) -> None:
     aftermath("run", "--", "sh", "-c", "echo 'fd 10' > ~/fake/brew--formula")
 
-    assert "brew uninstall fd" in aftermath("undo", "--yes")
+    assert "brew uninstall fd" in aftermath("undo", latest(), "--yes")
 
 
 def test_check_does_not_claim_clean_when_a_source_is_broken(home: Path) -> None:
@@ -152,3 +157,9 @@ def test_check_does_not_claim_clean_when_a_source_is_broken(home: Path) -> None:
 
     assert "npm" in output
     assert "Clean" not in output
+
+
+def test_undo_without_questions_needs_a_session() -> None:
+    aftermath("snap")
+
+    assert "needs a session id" in aftermath("undo", "--yes", code=2)

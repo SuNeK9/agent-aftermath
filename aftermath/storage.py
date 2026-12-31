@@ -14,6 +14,8 @@ from typing import Any, Literal
 from aftermath.models import Snapshot
 
 # Commands started by the agent inherit this variable, which proves where they came from.
+# Nested sessions are joined with "/", for example when `aftermath run` starts Claude Code
+# with hooks: a process of the inner session belongs to the outer one too.
 SESSION_VARIABLE = "AFTERMATH_SESSION"
 
 
@@ -29,6 +31,12 @@ def write_atomic(path: Path, content: bytes, mode: int = 0o600) -> None:
     except BaseException:
         Path(temporary).unlink(missing_ok=True)
         raise
+
+
+def nested_session(session_id: str) -> str:
+    """Return the variable's value for a session that starts inside the current one."""
+    outer = os.environ.get(SESSION_VARIABLE, "").split("/")
+    return "/".join([*(name for name in outer if name and name != session_id), session_id])
 
 
 class Session:
@@ -62,6 +70,10 @@ class Session:
     def actions(self) -> list[str]:
         path = self.folder / "actions.jsonl"
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def worked_after(self, moment: float) -> bool:
+        path = self.folder / "actions.jsonl"
+        return path.exists() and path.stat().st_mtime > moment
 
 
 class Store:

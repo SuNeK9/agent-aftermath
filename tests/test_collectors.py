@@ -105,13 +105,14 @@ def wait_for_port(process: subprocess.Popen[bytes]) -> None:
 def test_process_belongs_only_to_the_session_that_started_it() -> None:
     server = subprocess.Popen(
         [sys.executable, "-m", "http.server", "0", "--bind", "127.0.0.1"],
-        env={**os.environ, "AFTERMATH_SESSION": "mine"},
+        env={**os.environ, "AFTERMATH_SESSION": "outer/mine"},
         stderr=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
     )
     try:
         wait_for_port(server)
         mine = {item["pid"]: item for item in processes.collect("mine").values()}
+        outer = {item["pid"]: item for item in processes.collect("outer").values()}
         other = {item["pid"]: item for item in processes.collect("other").values()}
     finally:
         server.kill()
@@ -119,4 +120,5 @@ def test_process_belongs_only_to_the_session_that_started_it() -> None:
 
     assert mine[server.pid]["from_agent"]
     assert mine[server.pid]["ports"]
+    assert outer[server.pid]["from_agent"]
     assert server.pid not in other

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from aftermath.secrets import redact
-from aftermath.storage import SESSION_VARIABLE, Session, Store
+from aftermath.storage import SESSION_VARIABLE, Session, Store, nested_session
 
 # The events we need, each with the tools it is limited to.
 EVENTS = {
@@ -27,7 +27,7 @@ def on_session_start(session: Session, store: Store) -> None:
 
     if environment_file := os.environ.get("CLAUDE_ENV_FILE"):
         with Path(environment_file).open("a") as file:
-            file.write(f"export {SESSION_VARIABLE}={shlex.quote(session.id)}\n")
+            file.write(f"export {SESSION_VARIABLE}={shlex.quote(nested_session(session.id))}\n")
     # A resumed session keeps its original starting point.
     if session.snapshot("before") is None:
         session.save_snapshot("before", take_snapshot(store, session.id))
@@ -47,7 +47,8 @@ def on_stop(session: Session, store: Store, *, already_asked: bool) -> str | Non
     """
     from aftermath import report
     from aftermath.collectors import take_snapshot
-    from aftermath.compare import compare, unreadable_sources
+    from aftermath.compare import unreadable_sources
+    from aftermath.leftovers import leftovers
 
     before = session.snapshot("before")
     progress = session.load("progress") or {"actions": 0, "reported": []}
@@ -58,7 +59,7 @@ def on_stop(session: Session, store: Store, *, already_asked: bool) -> str | Non
     after = take_snapshot(store, session.id)
     session.save_snapshot("after", after)
     reported = set(progress["reported"])
-    changes = [c for c in compare(before, after, actions) if c.key not in reported]
+    changes = [c for c in leftovers(store, session, before, after) if c.key not in reported]
     unreadable = {
         source: reason
         for source, reason in unreadable_sources(before, after).items()

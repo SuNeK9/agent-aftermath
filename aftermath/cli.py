@@ -17,8 +17,9 @@ from rich.console import Console
 from aftermath import hook_settings, report, undo
 from aftermath.collectors import take_snapshot
 from aftermath.compare import compare, unreadable_sources
+from aftermath.leftovers import leftovers
 from aftermath.models import Change, Snapshot
-from aftermath.storage import SESSION_VARIABLE, Session, Store
+from aftermath.storage import SESSION_VARIABLE, Session, Store, nested_session
 
 app = typer.Typer(
     help="git status for your Mac after an AI coding agent.",
@@ -89,7 +90,7 @@ def check(session_id: SessionId = None) -> None:
     store = Store()
     session, before = _open(store, session_id)
     now = take_snapshot(store, session.id)
-    changes = compare(before, now, session.actions())
+    changes = leftovers(store, session, before, now)
     unreadable = unreadable_sources(before, now)
     typer.echo(report.for_agent(changes, unreadable))
     if changes:
@@ -105,9 +106,13 @@ def undo_changes(
     yes: Annotated[bool, typer.Option("--yes", "-y", help="Do not ask about each file.")] = False,
 ) -> None:
     """Put files back, asking about each one. Current versions are kept in a trash folder."""
+    if yes and session_id is None:
+        # Several agents may be at work, and the latest session may belong to another one.
+        raise typer.BadParameter("--yes needs a session id; see `aftermath list`")
     store = Store()
     session, before = _open(store, session_id)
-    for change in compare(before, _end_of(session, store)):
+    console.print(f"Session {session.id}", highlight=False)
+    for change in compare(before, _end_of(session, store), session.actions()):
         if undo.is_file(change):
             _undo_file(change, store, session, dry_run=dry_run, ask=not yes)
         elif command := undo.command_for(change):
@@ -155,7 +160,9 @@ def _edit_settings(edit: Callable[[Path], None]) -> None:
 
 def _run_agent(command: list[str], session_id: str) -> int:
     try:
-        agent = subprocess.Popen(command, env={**os.environ, SESSION_VARIABLE: session_id})
+        agent = subprocess.Popen(
+            command, env={**os.environ, SESSION_VARIABLE: nested_session(session_id)}
+        )
     except OSError as error:
         errors.print(f"Cannot run {command[0]}: {error.strerror}", markup=False)
         raise typer.Exit(127) from error
@@ -174,6 +181,8 @@ def _undo_file(change: Change, store: Store, session: Session, *, dry_run: bool,
         console.print(f"Skipped {change.name}: {reason}.", markup=False)
         return
     question = f"{'Move to trash' if change.before is None else 'Restore'} {change.name}"
+    if cause := report.cause(change):
+        question += f" ({cause})"
     if dry_run:
         console.print(f"Would do: {question}", markup=False)
         return
@@ -189,8 +198,8 @@ def _undo_file(change: Change, store: Store, session: Session, *, dry_run: bool,
 
 def _open(store: Store, session_id: str | None) -> tuple[Session, Snapshot]:
     """Open the given session, the one this process runs in, or else the latest one."""
-    session_id = session_id or os.environ.get(SESSION_VARIABLE)
-    if session_id is None:
+    session_id = session_id or os.environ.get(SESSION_VARIABLE, "").split("/")[-1]
+    if not session_id:
         latest = next(iter(store.sessions()), None)
         if latest is None:
             raise typer.BadParameter("no sessions yet; start with `aftermath snap`")
@@ -207,4 +216,7 @@ def _open(store: Store, session_id: str | None) -> tuple[Session, Snapshot]:
 
 def _end_of(session: Session, store: Store) -> Snapshot:
     """Return the state at the end of a session, or the current one if it has not ended."""
-    return session.snapshot("after") or take_snapshot(store, session.id)
+    progress = session.load("progress")
+    is_still_working = progress is not None and len(session.actions()) > progress["actions"]
+    after = None if is_still_working else session.snapshot("after")
+    return after or take_snapshot(store, session.id)

@@ -16,10 +16,10 @@ def settings(home: Path) -> Path:
     return home / ".claude/settings.json"
 
 
-def send(settings: Path, event: str, **details: Any) -> str:
+def send(settings: Path, event: str, session_id: str = "abc-123", **details: Any) -> str:
     """Run the installed hook command the way Claude Code does."""
     [group] = json.loads(settings.read_text())["hooks"][event]
-    payload = {"session_id": "abc-123", "hook_event_name": event, **details}
+    payload = {"session_id": session_id, "hook_event_name": event, **details}
     result = subprocess.run(
         shlex.split(group["hooks"][0]["command"]),
         input=json.dumps(payload),
@@ -45,7 +45,7 @@ def test_agent_is_asked_once_to_clean_up(
     answer = json.loads(send(settings, "Stop", stop_hook_active=False))
 
     assert answer["decision"] == "block"
-    assert "~/.zshrc (probably: echo x > ~/.zshrc)" in answer["reason"]
+    assert "~/.zshrc (mentioned in: echo x > ~/.zshrc)" in answer["reason"]
     send(settings, "PostToolUse", tool_input={"command": "true"})
     assert send(settings, "Stop", stop_hook_active=False) == ""
 
@@ -111,3 +111,26 @@ def test_user_hook_in_our_group_survives(settings: Path) -> None:
     hook_settings.remove(settings)
 
     assert json.loads(settings.read_text()) == {"hooks": {"Stop": [{"hooks": [mine]}]}}
+
+
+def test_agent_is_not_asked_about_the_work_of_another_agent(home: Path, settings: Path) -> None:
+    hook_settings.install(settings)
+    send(settings, "SessionStart", "first")
+    send(settings, "SessionStart", "second")
+    (home / ".zshrc").write_text("x")
+    send(settings, "PostToolUse", "first", tool_input={"command": "echo x > ~/.zshrc"})
+    send(settings, "PostToolUse", "second", tool_input={"command": "true"})
+
+    assert send(settings, "Stop", "second") == ""
+    assert "~/.zshrc" in send(settings, "Stop", "first")
+
+
+def test_diff_is_current_while_the_agent_still_works(home: Path, settings: Path) -> None:
+    hook_settings.install(settings)
+    send(settings, "SessionStart")
+    send(settings, "PostToolUse", tool_input={"command": "true"})
+    send(settings, "Stop")
+    (home / ".zshrc").write_text("x")
+    send(settings, "PostToolUse", tool_input={"command": "echo x > ~/.zshrc"})
+
+    assert "~/.zshrc" in CliRunner().invoke(app, ["diff"]).output

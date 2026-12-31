@@ -74,21 +74,24 @@ def test_broken_source_is_reported_not_treated_as_empty(home: Path, store: Store
     assert "npm" not in snapshot.sources
 
 
-def test_process_started_by_the_agent_is_found() -> None:
-    child = subprocess.Popen(
-        [sys.executable, "-c", "import time; time.sleep(30)"],
+def test_process_belongs_only_to_the_session_that_started_it() -> None:
+    server = subprocess.Popen(
+        [sys.executable, "-m", "http.server", "0", "--bind", "127.0.0.1"],
         env={**os.environ, "AFTERMATH_SESSION": "mine"},
+        stderr=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
     )
     try:
-        time.sleep(0.5)
-        mine = [item["pid"] for item in processes.collect("mine").values() if item["from_agent"]]
-        other = [item["pid"] for item in processes.collect("other").values() if item["from_agent"]]
+        time.sleep(1)
+        mine = {item["pid"]: item for item in processes.collect("mine").values()}
+        other = {item["pid"]: item for item in processes.collect("other").values()}
     finally:
-        child.kill()
-        child.wait()
+        server.kill()
+        server.wait()
 
-    assert child.pid in mine
-    assert child.pid not in other
+    assert mine[server.pid]["from_agent"]
+    assert mine[server.pid]["ports"]
+    assert server.pid not in other
 
 
 @pytest.mark.parametrize(

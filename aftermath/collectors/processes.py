@@ -44,17 +44,19 @@ def _agent_helpers(this_process: psutil.Process, session_id: str | None) -> set[
 
 
 def _describe(process: psutil.Process, session_id: str | None) -> Item | None:
-    from_agent = session_id is not None and _session_of(process) == session_id
+    owner = _session_of(process)
+    if owner not in (None, session_id):
+        return None  # Another agent, working at the same time, answers for this process.
     connections = process.net_connections("tcp")
     ports = sorted({c.laddr.port for c in connections if c.status == psutil.CONN_LISTEN})
-    if not from_agent and not ports:
+    if owner is None and not ports:
         return None
     return {
         "pid": process.pid,
         "command": redact(shlex.join(process.cmdline())) or process.name(),
         "ports": ports,
         "started_at": process.create_time(),
-        "from_agent": from_agent,
+        "from_agent": owner is not None,
     }
 
 

@@ -33,7 +33,7 @@ def test_unreadable_source_reports_no_changes() -> None:
     assert compare(packages(a="1"), after) == []
 
 
-@pytest.mark.parametrize(("started_at", "expected"), [(150, 1), (50, 0)])
+@pytest.mark.parametrize(("started_at", "expected"), [(150, 1), (99, 1), (50, 0)])
 def test_only_processes_started_later_count(started_at: float, expected: int) -> None:
     before = Snapshot(100, {"processes": {}})
 

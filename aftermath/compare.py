@@ -6,6 +6,9 @@ from pathlib import Path
 
 from aftermath.models import Change, Item, Kind, Snapshot
 
+# Linux knows the boot time only in whole seconds, so a process may seem to start too early.
+_START_TIME_ERROR = 1.1
+
 
 def compare(before: Snapshot, after: Snapshot, actions: Sequence[str] = ()) -> list[Change]:
     """Return the changes in every source that both snapshots could read."""
@@ -51,7 +54,7 @@ def _kind(old: Item | None, new: Item | None) -> Kind | None:
 
 def _started_after(process: Item | None, moment: float) -> bool:
     """Tell whether a process is new, and not an older one that only now opened a port."""
-    return process is not None and process["started_at"] > moment
+    return process is not None and process["started_at"] > moment - _START_TIME_ERROR
 
 
 def _evidence(source: str, name: str, actions: Sequence[str]) -> str | None:

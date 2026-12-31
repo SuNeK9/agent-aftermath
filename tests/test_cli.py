@@ -66,4 +66,79 @@ def test_run_with_unknown_program() -> None:
 
 
 def test_helpful_error_without_sessions() -> None:
-    aftermath("diff", code=1)
+    aftermath("diff", code=2)
+
+
+def test_check_is_clean_then_finds_a_leftover(home: Path) -> None:
+    aftermath("snap")
+    assert "Clean" in aftermath("check")
+
+    (home / ".zshrc").write_text("x")
+
+    assert "~/.zshrc" in aftermath("check", code=1)
+
+
+def test_agent_can_check_itself_inside_run() -> None:
+    check = f"{sys.executable} -m aftermath check"
+
+    aftermath("run", "--", "sh", "-c", check, code=0)
+    aftermath("run", "--", "sh", "-c", f"echo x > ~/.zshrc; {check}", code=1)
+
+
+def test_undo_restores_and_moves_new_files_to_trash(home: Path) -> None:
+    (home / ".zshrc").write_text("old")
+    (home / ".zshrc").chmod(0o640)
+    aftermath("run", "--", "sh", "-c", "echo new > ~/.zshrc; echo new > ~/.profile")
+
+    aftermath("undo", "--yes")
+
+    assert (home / ".zshrc").read_text() == "old"
+    assert (home / ".zshrc").stat().st_mode & 0o777 == 0o640
+    assert not (home / ".profile").exists()
+    trashed = [path.name for path in home.rglob("trash/**/*") if path.is_file()]
+    assert sorted(trashed) == [".profile", ".zshrc"]
+    assert "~/.zshrc" not in aftermath("diff")
+
+
+def test_undo_brings_back_a_deleted_file(home: Path) -> None:
+    (home / ".zshrc").write_text("old")
+    aftermath("run", "--", "sh", "-c", "rm ~/.zshrc")
+
+    aftermath("undo", "--yes")
+
+    assert (home / ".zshrc").read_text() == "old"
+
+
+def test_undo_never_overwrites_later_edits(home: Path) -> None:
+    (home / ".zshrc").write_text("old")
+    aftermath("run", "--", "sh", "-c", "echo agent > ~/.zshrc")
+    (home / ".zshrc").write_text("mine")
+
+    assert "changed again" in aftermath("undo", "--yes")
+    assert (home / ".zshrc").read_text() == "mine"
+
+
+def test_undo_keeps_symlinks(home: Path) -> None:
+    (home / "dotfiles").write_text("old")
+    (home / ".zshrc").symlink_to(home / "dotfiles")
+    aftermath("run", "--", "sh", "-c", "echo agent > ~/.zshrc")
+
+    aftermath("undo", "--yes")
+
+    assert (home / ".zshrc").is_symlink()
+    assert (home / "dotfiles").read_text() == "old"
+
+
+def test_undo_changes_nothing_without_consent(home: Path) -> None:
+    aftermath("run", "--", "sh", "-c", "echo agent > ~/.zshrc")
+
+    aftermath("undo", "--dry-run")
+    aftermath("undo", code=1)  # No terminal to confirm in.
+
+    assert (home / ".zshrc").exists()
+
+
+def test_undo_suggests_commands_for_packages(home: Path) -> None:
+    aftermath("run", "--", "sh", "-c", "echo 'fd 10' > ~/fake/brew--formula")
+
+    assert "brew uninstall fd" in aftermath("undo", "--yes")

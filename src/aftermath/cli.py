@@ -12,10 +12,11 @@ import typer
 from rich.console import Console
 
 from aftermath import report
+from aftermath import undo as undoing
 from aftermath.collectors import take_snapshot
 from aftermath.collectors.processes import SESSION_VARIABLE
 from aftermath.compare import compare, unreadable_sources
-from aftermath.models import Change, Snapshot
+from aftermath.models import Change, CollectorError, Snapshot
 from aftermath.storage import Session, Store
 
 app = typer.Typer(
@@ -79,6 +80,40 @@ def diff(
             console.print(f"\n{text}", markup=False, highlight=False)
 
 
+@app.command()
+def check(session_id: SessionId = None) -> None:
+    """Let an agent verify its own cleanup: exit code 0 if clean, 1 if not, 2 on errors."""
+    store = Store()
+    session = _find(store, session_id)
+    before = _start_of(session)
+    now = take_snapshot(store, session.id)
+    # Plain text: the reader is an agent.
+    if changes := compare(before, now, session.actions()):
+        typer.echo(report.for_agent(changes))
+    else:
+        typer.echo("Clean: nothing was left behind.")
+    for source, reason in unreadable_sources(before, now).items():
+        typer.echo(f"Could not check {source}: {reason}")
+    raise typer.Exit(1 if changes else 0)
+
+
+@app.command()
+def undo(
+    session_id: SessionId = None,
+    dry_run: Annotated[bool, typer.Option(help="Only show what would happen.")] = False,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Do not ask about each file.")] = False,
+) -> None:
+    """Put files back, asking about each one. Current versions are kept in a trash folder."""
+    store = Store()
+    session = _find(store, session_id)
+    _, _, changes = _changes(store, session)
+    for change in changes:
+        if undoing.is_file(change):
+            _undo_file(change, store, session, dry_run, yes)
+        elif hint := report.undo_hint(change):
+            console.print(f"By hand: {hint}", markup=False)
+
+
 @app.command("list")
 def list_sessions() -> None:
     """List saved sessions, newest first."""
@@ -110,13 +145,30 @@ def _run_agent(command: list[str], session_id: str) -> int:
     return code if code >= 0 else 128 - code
 
 
+def _undo_file(change: Change, store: Store, session: Session, dry_run: bool, yes: bool) -> None:
+    if reason := undoing.obstacle(change):
+        console.print(f"Skipped {change.name}: {reason}.", markup=False)
+        return
+    question = f"{'Move to trash' if change.before is None else 'Restore'} {change.name}"
+    if dry_run:
+        console.print(f"Would do: {question}", markup=False)
+    elif yes or typer.confirm(f"{question}?"):
+        try:
+            undoing.undo(change, store, session)
+        except (CollectorError, OSError) as error:
+            errors.print(f"Could not undo {change.name}: {error}", markup=False)
+            return
+        console.print(f"Undone: {change.name}", markup=False)
+
+
 def _find(store: Store, session_id: str | None) -> Session:
+    """Return the named session, the one this process runs in, or the latest one."""
+    session_id = session_id or os.environ.get(SESSION_VARIABLE)
     if session_id is None:
         sessions = store.sessions()
         if sessions:
             return sessions[0]
-        errors.print("No sessions yet. Start with `aftermath snap`.")
-        raise typer.Exit(1)
+        raise typer.BadParameter("no sessions yet; start with `aftermath snap`")
     try:
         session = store.session(session_id)
     except ValueError as error:
@@ -126,9 +178,14 @@ def _find(store: Store, session_id: str | None) -> Session:
     return session
 
 
-def _changes(store: Store, session: Session) -> tuple[Snapshot, Snapshot, list[Change]]:
-    """Compare the start of a session with its end, or with now if it has not ended."""
+def _start_of(session: Session) -> Snapshot:
     before = session.snapshot("before")
     assert before is not None  # _find() returns only sessions that have started.
+    return before
+
+
+def _changes(store: Store, session: Session) -> tuple[Snapshot, Snapshot, list[Change]]:
+    """Compare the start of a session with its end, or with now if it has not ended."""
+    before = _start_of(session)
     after = session.snapshot("after") or take_snapshot(store, session.id)
     return before, after, compare(before, after, session.actions())

@@ -27,9 +27,29 @@ def show(console: Console, changes: list[Change], unreadable: dict[str, str]) ->
         console.print(Text(f"Could not check {source}: {reason}", "yellow"))
 
 
-def describe(change: Change) -> str:
-    """Return a one-line description without colors."""
-    return f"{change.source}: {change.kind} {_title(change)}"
+def for_agent(changes: list[Change]) -> str:
+    """Write the instructions that make an agent clean up after itself."""
+    lines = [
+        f"- {change.source}: {change.kind} {_title(change)} ({cause(change)})" for change in changes
+    ]
+    return "\n".join(
+        [
+            "These things changed outside the project since the session started:",
+            *lines,
+            "Clean up what you left behind by accident. For what the user asked for, tell the user",
+            "that it stays and why. Do not touch anything that you did not create or change.",
+        ]
+    )
+
+
+def undo_hint(change: Change) -> str | None:
+    """Return a command that undoes a change which is not a file."""
+    if change.source == "processes" and change.after:
+        return f"kill {change.after['pid']}"
+    if change.name == "crontab":
+        return "crontab -e"
+    manager = MANAGERS.get(change.source)
+    return f"{manager.uninstall} {change.name}" if manager and change.kind == "added" else None
 
 
 def cause(change: Change) -> str:
@@ -39,12 +59,6 @@ def cause(change: Change) -> str:
     if change.evidence:
         return f"probably: {_shorten(change.evidence)}"
     return "cause unknown"
-
-
-def uninstall_command(change: Change) -> str | None:
-    """Return the command that removes a newly installed package."""
-    manager = MANAGERS.get(change.source)
-    return f"{manager.uninstall} {change.name}" if manager and change.kind == "added" else None
 
 
 def patch(change: Change, store: Store) -> str:

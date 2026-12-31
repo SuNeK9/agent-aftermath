@@ -1,0 +1,67 @@
+"""Put files back the way they were before the session.
+
+Only files are undone here. Packages and processes get a ready-made command instead,
+because removing them cannot be reversed.
+"""
+
+import shutil
+import time
+from pathlib import Path
+
+from aftermath.collectors import files
+from aftermath.models import Change, CollectorError
+from aftermath.storage import Session, Store, write_atomic
+
+
+def is_file(change: Change) -> bool:
+    """Tell whether the change is about a file rather than a package or a process."""
+    return change.name.startswith("~/")
+
+
+def obstacle(change: Change) -> str | None:
+    """Return why this file cannot be undone safely, or None if it can."""
+    if files.describe(_path(change)) != change.after:
+        return "it changed again after the session"
+    if change.before is None:
+        return None
+    if not change.before.get("backup"):
+        return "there is no backup, because it looks secret or is too large"
+    if change.before["link"] != (change.after or {}).get("link"):
+        return "it was replaced with, or used to be, a symbolic link"
+    return None
+
+
+def undo(change: Change, store: Store, session: Session) -> None:
+    """Undo one file change, keeping the current version in the session's trash."""
+    # The user may have edited the file while the confirmation question was open.
+    if reason := obstacle(change):
+        raise CollectorError(reason)
+    path = _path(change)
+    trash = session.folder / "trash" / str(time.time_ns()) / change.name.removeprefix("~/")
+    trash.parent.mkdir(parents=True, mode=0o700)
+    if change.before is None:
+        shutil.move(path, trash)
+    else:
+        if change.after is not None:
+            shutil.copy2(path, trash)
+        content = store.backup(change.before["sha256"])
+        # resolve() keeps a symbolic link in place and writes to the file it points to.
+        write_atomic(path.resolve(), content, change.before["mode"])
+    _forget(change, session)
+
+
+def _path(change: Change) -> Path:
+    return Path(change.name).expanduser()
+
+
+def _forget(change: Change, session: Session) -> None:
+    """Update the saved end state, so that later reports no longer show this change."""
+    after = session.snapshot("after")
+    if after is None:
+        return
+    items = after.sources[change.source]
+    if change.before is None:
+        items.pop(change.name, None)
+    else:
+        items[change.name] = change.before
+    session.save("after", after.to_json())

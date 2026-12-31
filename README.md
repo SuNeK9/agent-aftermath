@@ -42,7 +42,7 @@ Exit code 1 means you left something behind: clean it up or explain why it stays
 |---|---|
 | `aftermath run -- <agent>` | Run an agent and show what it left behind |
 | `aftermath snap` | Remember the current state, if you start the agent yourself |
-| `aftermath check` | Exit with 0 if clean, 1 if not |
+| `aftermath check` | Exit with 0 if clean, 1 if not, 2 if something could not be checked |
 | `aftermath diff --patch` | Show the changes, with the changed lines |
 | `aftermath undo` | Restore files, asking about each one |
 | `aftermath list` | List saved sessions |
@@ -54,6 +54,12 @@ Exit code 1 means you left something behind: clean it up or explain why it stays
 - Changes made by you or other programs at the same time also show up.
 - It reports changes; it does not prevent them.
 - Everything stays on your computer, in `~/.local/state/aftermath`.
+
+## Contributing
+
+Did an agent leave something that `aftermath` missed? Open an issue, or add it yourself: a package
+manager is one entry in `aftermath/collectors/packages.py` plus a test.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Small first pull requests are welcome.
 
 ## License
 

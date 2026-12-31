@@ -1,0 +1,20 @@
+name: aftermath missed something
+description: An agent left something behind and aftermath did not report it
+body:
+  - type: textarea
+    id: leftover
+    attributes:
+      label: What was left behind?
+      description: For example a file, a package, a service or a process. Remove any secrets.
+    validations:
+      required: true
+  - type: input
+    id: list
+    attributes:
+      label: Which command or path shows it?
+      placeholder: cargo install --list
+  - type: input
+    id: system
+    attributes:
+      label: Which agent and operating system?
+      placeholder: Claude Code on Ubuntu 24.04

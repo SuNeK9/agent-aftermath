@@ -12,7 +12,10 @@ def compare(before: Snapshot, after: Snapshot, actions: Sequence[str] = ()) -> l
     changes = []
     for source in before.sources.keys() & after.sources.keys():
         old_items, new_items = before.sources[source], after.sources[source]
+        unreadable = _unreadable(old_items) | _unreadable(new_items)
         for name in old_items.keys() | new_items.keys():
+            if any(name == path or name.startswith(f"{path}/") for path in unreadable):
+                continue
             old, new = old_items.get(name), new_items.get(name)
             kind = _kind(old, new)
             if kind is None:
@@ -24,7 +27,18 @@ def compare(before: Snapshot, after: Snapshot, actions: Sequence[str] = ()) -> l
 
 
 def unreadable_sources(before: Snapshot, after: Snapshot) -> dict[str, str]:
-    return {**before.unavailable, **after.unavailable}
+    """Return what could not be compared, with the reason."""
+    found_once = before.sources.keys() ^ after.sources.keys()
+    reasons = dict.fromkeys(sorted(found_once), "its program was found only once")
+    for source in before.sources.keys() & after.sources.keys():
+        old, new = _unreadable(before.sources[source]), _unreadable(after.sources[source])
+        # A file that is never readable is not news, and nobody can act on it.
+        reasons |= dict.fromkeys(sorted(old ^ new), "it was readable only once")
+    return {**reasons, **before.unavailable, **after.unavailable}
+
+
+def _unreadable(items: dict[str, Item]) -> set[str]:
+    return {name for name, item in items.items() if "unreadable" in item}
 
 
 def _kind(old: Item | None, new: Item | None) -> Kind | None:

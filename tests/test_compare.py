@@ -2,8 +2,10 @@ from pathlib import Path
 
 import pytest
 
-from aftermath.compare import compare
+from aftermath.collectors import files
+from aftermath.compare import compare, unreadable_sources
 from aftermath.models import Item, Snapshot
+from aftermath.storage import Store
 
 
 def packages(**versions: str) -> Snapshot:
@@ -61,3 +63,24 @@ def test_file_is_linked_to_its_command(home: Path, path: str) -> None:
     [change] = compare(Snapshot(100, {"files": {}}), after, [action])
 
     assert change.evidence == action
+
+
+def test_package_manager_found_only_once_is_not_compared() -> None:
+    before, after = Snapshot(100), packages(git="2")
+
+    assert compare(before, after) == []
+    assert "npm" in unreadable_sources(before, after)
+    assert unreadable_sources(before, before) == {}
+
+
+def test_files_in_a_folder_that_was_unreadable_are_not_new(home: Path, store: Store) -> None:
+    app = home / ".config/app"
+    app.mkdir(parents=True)
+    (app / "conf").write_text("x")
+    app.chmod(0)
+    before = Snapshot(100, {"files": files.collect(store)})
+    app.chmod(0o700)
+    after = Snapshot(200, {"files": files.collect(store)})
+
+    assert compare(before, after) == []
+    assert "~/.config/app" in unreadable_sources(before, after)

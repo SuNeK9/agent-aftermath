@@ -5,7 +5,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 from aftermath.collectors import autostart, files, packages, processes
-from aftermath.models import CollectorError, Item, Snapshot
+from aftermath.models import CollectorError, Item, ProgramNotFoundError, Snapshot
 from aftermath.storage import Store
 
 
@@ -23,6 +23,8 @@ def take_snapshot(store: Store, session_id: str) -> Snapshot:
     for name, result in running.items():
         try:
             snapshot.sources[name] = result.result()
+        except ProgramNotFoundError:
+            continue  # Left out, so that compare() can tell "not found" from "no packages".
         except (CollectorError, OSError) as error:
             snapshot.unavailable[name] = str(error)
     return snapshot

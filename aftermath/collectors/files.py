@@ -6,7 +6,7 @@ import stat
 from collections.abc import Iterator
 from pathlib import Path
 
-from aftermath.models import Item
+from aftermath.models import CollectorError, Item
 from aftermath.secrets import is_secret_file
 from aftermath.storage import Store
 
@@ -33,14 +33,19 @@ WATCHED = (
 )
 _IGNORED_FOLDERS = {".git", "node_modules", "__pycache__", "cache", "Cache", "logs"}
 _MAX_BACKUP_BYTES = 1_000_000
+_MAX_FILES = 20_000
 
 
 def collect(store: Store, watched: tuple[str, ...] = WATCHED) -> dict[str, Item]:
-    items = {}
-    for path in _paths(watched):
-        item = describe(path, store)
-        if item is not None:
-            items[_short_name(path)] = item
+    items: dict[str, Item] = {}
+    for name in watched:
+        for path in _files_in(Path(name).expanduser(), items):
+            item = describe(path, store)
+            if item is not None:
+                items[_short_name(path)] = item
+            if len(items) > _MAX_FILES:
+                # A link may lead to a huge folder, and hooks must stay fast.
+                raise CollectorError(f"more than {_MAX_FILES} files in {name}")
     return items
 
 
@@ -77,15 +82,25 @@ def _hash_large_file(path: Path) -> str:
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def _paths(watched: tuple[str, ...]) -> Iterator[Path]:
-    for name in watched:
-        path = Path(name).expanduser()
-        if not path.is_dir():
-            yield path
+def _files_in(root: Path, items: dict[str, Item]) -> Iterator[Path]:
+    """Yield the files of a folder, also behind links, and add unreadable folders to the items."""
+    if not root.is_dir():
+        yield root
+        return
+
+    def mark_unreadable(error: OSError) -> None:
+        items[_short_name(Path(error.filename))] = {"link": None, "unreadable": error.strerror}
+
+    visited = set()
+    for folder, subfolders, files in os.walk(root, onerror=mark_unreadable, followlinks=True):
+        real_folder = Path(folder).resolve()
+        if real_folder in visited:
+            subfolders.clear()  # Links can form a loop.
             continue
-        for folder, subfolders, files in os.walk(path):
-            subfolders[:] = [name for name in subfolders if name not in _IGNORED_FOLDERS]
-            yield from (Path(folder, name) for name in files)
+        visited.add(real_folder)
+        subfolders[:] = [name for name in subfolders if name not in _IGNORED_FOLDERS]
+        links = [name for name in subfolders if Path(folder, name).is_symlink()]
+        yield from (Path(folder, name) for name in [*files, *links])
 
 
 def _short_name(path: Path) -> str:

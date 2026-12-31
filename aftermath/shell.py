@@ -3,27 +3,34 @@
 import os
 import shutil
 import subprocess
+from pathlib import Path
 
-from aftermath.models import CollectorError
+from aftermath.models import CollectorError, ProgramNotFoundError
 
 _TIMEOUT_SECONDS = 20
 # Listing packages must never trigger an update or a network request.
 _QUIET = {"HOMEBREW_NO_AUTO_UPDATE": "1", "NO_UPDATE_NOTIFIER": "1", "LC_ALL": "C"}
 
 
-def run(*command: str) -> subprocess.CompletedProcess[str] | None:
-    """Run a command, or return None when the program is not installed."""
-    if shutil.which(command[0]) is None:
-        return None
+# Hooks may start with a shorter PATH than the user's terminal.
+_USUAL_FOLDERS = ("/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin")
+
+
+def run(*command: str) -> subprocess.CompletedProcess[str]:
+    folders = [str(Path(folder).expanduser()) for folder in _USUAL_FOLDERS]
+    path = os.pathsep.join([os.environ.get("PATH", os.defpath), *folders])
+    program = shutil.which(command[0], path=path)
+    if program is None:
+        raise ProgramNotFoundError(command[0])
     try:
         return subprocess.run(
-            command,
+            [program, *command[1:]],
             capture_output=True,
             text=True,
             errors="replace",
             timeout=_TIMEOUT_SECONDS,
             stdin=subprocess.DEVNULL,
-            env={**os.environ, **_QUIET},
+            env={**os.environ, **_QUIET, "PATH": path},
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise CollectorError(f"{command[0]} failed: {error}") from error

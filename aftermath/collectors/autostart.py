@@ -11,9 +11,9 @@ from aftermath.storage import Store
 def collect(store: Store) -> dict[str, Item]:
     items = files.collect(store, ("~/Library/LaunchAgents",))
     result = shell.run("crontab", "-l")
-    if result and result.returncode == 0:
+    if result.returncode == 0:
         # Cron jobs may contain secrets, so only a hash is kept.
         items["crontab"] = {"sha256": hashlib.sha256(result.stdout.encode()).hexdigest()}
-    elif result and "no crontab" not in result.stderr:
+    elif "no crontab" not in result.stderr:
         raise CollectorError(f"crontab failed: {result.stderr.strip()}")
     return items

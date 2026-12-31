@@ -37,8 +37,6 @@ class PackageManager:
 
     def collect(self) -> dict[str, Item]:
         result = shell.run(*self.list_command)
-        if result is None:
-            return {}
         if result.returncode and not self.fails_on_warnings:
             raise CollectorError(f"{self.list_command[0]} failed: {result.stderr.strip()[:200]}")
         try:

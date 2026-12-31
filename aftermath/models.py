@@ -13,6 +13,10 @@ Item = dict[str, Any]
 Kind = Literal["added", "changed", "removed"]
 
 
+class ProgramNotFoundError(Exception):
+    """A package manager is not installed, or not on the PATH."""
+
+
 class CollectorError(Exception):
     """A source could not be read, so nothing can be said about its changes."""
 

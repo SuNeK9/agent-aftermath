@@ -45,6 +45,19 @@ def test_edit_through_a_symlink_is_noticed(home: Path, store: Store) -> None:
     assert files.collect(store)["~/.zshrc"]["sha256"] != before["sha256"]
 
 
+def test_files_behind_a_folder_link_are_tracked(home: Path, store: Store) -> None:
+    (home / "dotfiles").mkdir()
+    (home / "dotfiles/init.lua").write_text("x")
+    (home / "dotfiles/loop").symlink_to(home / "dotfiles")
+    (home / ".config").mkdir()
+    (home / ".config/nvim").symlink_to(home / "dotfiles")
+
+    items = files.collect(store)
+
+    assert "~/.config/nvim" in items
+    assert "sha256" in items["~/.config/nvim/init.lua"]
+
+
 def test_stored_data_is_private(home: Path, store: Store) -> None:
     (home / ".zshrc").write_text("x")
     files.collect(store)

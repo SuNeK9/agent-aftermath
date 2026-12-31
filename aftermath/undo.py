@@ -29,8 +29,6 @@ def obstacle(change: Change) -> str | None:
     if change.before is None:
         return None
     if not change.before.get("backup"):
-        if "unreadable" in change.before:
-            return "it could not be read before the session"
         return "it looks secret" if change.before.get("secret") else "it is too large"
     if change.before["link"] != (change.after or {}).get("link"):
         return "it was replaced with, or used to be, a symbolic link"
